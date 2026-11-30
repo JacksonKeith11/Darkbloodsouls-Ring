@@ -11,6 +11,8 @@ extends Control
 @export var extra_color := Color(0.95, 0.5, 0.12)
 
 var extra := 0.0
+## A tick on the bar at this value (the blood bar marks the current skill's cost); < 0 = none.
+var mark := -1.0
 
 var value := 100.0
 var max_value := 100.0
@@ -55,4 +57,7 @@ func _draw() -> void:
 			var extra_w := w * clampf((value + extra) / max_value, 0, 1) - fill_w
 			draw_rect(Rect2(inner.position + Vector2(fill_w, 0), Vector2(extra_w, inner.size.y)), extra_color)
 		draw_rect(Rect2(inner.position, Vector2(fill_w, inner.size.y)), fill)
+	if mark >= 0.0 and max_value > 0.0:
+		var x := inner.position.x + w * clampf(mark / max_value, 0, 1)
+		draw_line(Vector2(x, r.position.y - 2), Vector2(x, r.end.y + 2), Color(1, 0.9, 0.75, 0.85), 2.0)
 	draw_rect(r, edge, false, 1.0)

@@ -27,8 +27,11 @@ templates when Godot asks).
 | Light attack | Left click | RB |
 | Heavy attack | Shift + left click (hold to charge) | RT (hold to charge) |
 | Transform weapon | Right click or F (mid-combo: transform attack) | LB |
+| Shoot (parry) | E | LT |
+| Weapon skill | C | Y |
 | Drink from flask | R | X |
 | Lock on | Middle click or Q | R3 |
+| Switch target (locked on) | Mouse wheel | Flick the right stick |
 | Pause | Esc | Start |
 | Show hitboxes | F1 | Back |
 
@@ -74,12 +77,66 @@ shield, so your defence is dodging and rally.
 Every heavy can be charged for up to +50% damage and poise damage by holding the button.
 All the numbers are in `scripts/weapon_data.gd`.
 
+## The gun and parries
+
+The knight carries a flintlock pistol in the left hand, with 20 bullets per fight. A shot hits for 12
+wherever you aim: at your lock target, at an enemy roughly ahead, or straight ahead.
+
+**Parrying:**
+- **When:** shoot the golem in the moment before its **sweep**, **backhand** or **charge** lands (from within
+  9 m), and it's knocked to its knees, exactly like a poise break.
+- **The payoff:** walk in and press attack for the 280-damage critical hit.
+- **What can't be parried:** shooting too early does nothing special, and the slams, stomp and burst can't
+  be parried at all.
+
+**Two-handed forms:** as in Bloodborne, they put the gun away (the HUD says "Gun holstered"), so shooting
+is part of the trade-off when you transform.
+
+## Weapon skills and blood
+
+The dark red bar under stamina is **blood**. It fills as you land hits (a quarter of the damage you
+deal, plus 30 for a critical hit). Each weapon form has a skill (C / Y) that spends it, and a tick on
+the bar marks the current skill's cost.
+
+| Form | Skill | Blood | What it does |
+|---|---|---|---|
+| Saw Cleaver | Serrated Flurry | 35 | Three rapid cuts (22 each) |
+| Saw Cleaver (extended) | Saw Grind | 50 | Grinds the saw through the target, five hits of 20 |
+| Holy Moonsword | Moonlight Thrust | 40 | A long lunging stab for 95 |
+| Holy Moonsword (sheathed) | Moonlight Wave | 60 | A heavy swing (70) that launches a crescent of moonlight 16 m (90) |
+| Threaded Cane | Needle Flurry | 35 | Four quick stabs (18 each) |
+| Threaded Cane (whip) | Whip Crack | 45 | A lash with 35% more reach and 45 poise damage |
+| Hunter Axe | Hunter's Rally | 50 | A war cry: +30% damage and poise damage, +50% rally, for 15 s |
+| Hunter Axe (poleaxe) | Whirlwind | 55 | A spin that hits three times (45 each) |
+
+**Targeting:**
+- **Soft-lock:** when you're not locked on, attacks turn toward an enemy within 6 m and about 60° of where
+  you're pushing or facing, and shots toward one within 22 m and 35°.
+- **Switching targets:** while locked on, the mouse wheel or a right-stick flick moves the lock to the next
+  enemy on screen.
+
 ## Rally
 
 When you take a hit, the health you lost stays on the bar in **orange**. It stays fully recoverable for
 1 s, then drains away at 12 HP per second. Every hit you land wins some of it back: 40% of the damage
 you deal, times the weapon form's rally multiplier. A critical hit counts with its full 280 damage.
 Taking another hit replaces whatever orange was left with the new loss.
+
+## The arena
+
+A moonlit plaza:
+- **The floor:** a shader draws its flagstones in rings round a bronze crescent medallion, with bronze
+  inlay rings and spokes.
+- **The edge:** three steps rise to a colonnade of 16 fluted columns carrying curved lintels. Two columns
+  have fallen, and their pieces lie as rubble. A parapet runs round the outside.
+- **Lighting and atmosphere:**
+  - Eight bronze braziers between the columns give flickering firelight and embers.
+  - Cool moonlight falls across the plaza.
+  - Gothic spires stand as silhouettes in the haze, and ash drifts through the air.
+  - The image is finished with low ground mist, light volumetric fog, AgX tonemapping and a gentle grade.
+
+The architecture comes from `assets/arena/source/build_arena.py`, the floor from `shaders/floor.gdshader`,
+and `scripts/arena.gd` lays it all out.
 
 ## How it plays
 
@@ -170,7 +227,10 @@ scripts/hud.gd          bars (rally in orange), flasks, weapon, boss bar, reticl
 scripts/menus.gd        title, loadout, pause, settings and controls screens
 scripts/main.gd         builds the arena ring; runs title → loadout → fight, pause and retries
 scripts/sfx.gd          plays sound effects, positional or flat, on the SFX bus (autoload "Sfx")
-scripts/fx.gd           hit bursts: stone chips and sparks, blood, the critical flash
+scripts/fx.gd           hit bursts, the critical flash, quickstep mist, muzzle flash, bullet tracers
+scripts/projectile.gd   a travelling hitbox (the Moonlight Wave)
+scripts/arena.gd        lays out the arena: floor, steps, colonnade, braziers, spires, ash, invisible wall
+shaders/floor.gdshader  the plaza floor
 scripts/weapon_trail.gd the ribbon behind a swinging weapon
 scripts/whip_rope.gd    the whip's simulated chain
 scripts/inputs.gd       every input binding, registered in code
@@ -179,6 +239,7 @@ scripts/model_util.gd   switches on the vertex colours the Blender models use
 assets/knight/          knight.glb and the Blender script that builds, rigs and animates it
 assets/weapons/         weapons.glb (all eight forms) and its Blender script
 assets/golem/           golem.glb and its Blender script (plus render.py for previews)
+assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, spires, rubble) and its Blender script
 assets/sfx/             the generated sound effects
 tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
 tests/                  headless combat test and a screenshot script
@@ -192,12 +253,17 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 89 checks:
+The test runs 117 checks:
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
   transform attacks, the whip out-reaching the cane, heavy and charged heavy damage.
 - **Rally:** gaining it, winning it back, draining, being replaced.
+- **Gun:** bullets, two-handed forms and an empty gun stopping it, parrying the sweep into a critical hit,
+  early shots and the slam not parrying.
+- **Skills:** blood filling and gating skills, every form's skill and its cost, multi-hit counts, the
+  Moonlight Wave from 10 m, the buff, and the whip's stretched reach.
+- **Targeting:** soft-lock turning an attack, and switching between two locked targets.
 - **Golem:** each of its moves landing where it should (the stomp behind it, the charge from 9 m, the delayed slam
   catching a roll timed for the normal one, the burst all round), its choices (charging from range,
   stomping loiterers, more delayed slams against rollers, no burst in phase one), combos, backing off, the
@@ -210,7 +276,8 @@ The test runs 89 checks:
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.
 
-`res://tests/golem_shots.tscn -- <folder>` renders the golem's moves and phase two.
+`res://tests/golem_shots.tscn -- <folder>` renders the golem's moves and phase two, and
+`res://tests/arena_shots.tscn -- <folder>` the arena from four angles.
 `res://tests/shots.tscn -- <folder>` renders the menus, a weapon trail with hit sparks, the whip mid-lash,
 strafing, the critical hit and the pause menu. It needs a display, not `--headless` (see CLAUDE.md).
 
@@ -222,6 +289,7 @@ Everything is generated in Blender. The scripts cover the meshes, the rigs and e
 blender -b -P assets/knight/source/build_knight.py -- /tmp/knight && cp /tmp/knight/knight.glb assets/knight/
 blender -b -P assets/weapons/source/build_weapons.py -- /tmp/weapons && cp /tmp/weapons/weapons.glb assets/weapons/
 blender -b -P assets/golem/source/build_golem.py -- /tmp/golem && cp /tmp/golem/golem.glb assets/golem/
+blender -b -P assets/arena/source/build_arena.py -- /tmp/arena && cp /tmp/arena/arena.glb assets/arena/
 ```
 
 Weapons are built in grip space (grip at the origin, weapon along +Z) and hang on the knight's `sword`

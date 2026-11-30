@@ -642,6 +642,13 @@ for prefix, stance in (("", BASE), ("TwoH_", TWO)):
     quickstep(prefix + "QuickstepR", stance, QS_RIGHT, 1, -1.0)
     quickstep(prefix + "QuickstepB", stance, QS_BACK, 0, 1.0)
 
+# ================================================================ the left-hand pistol
+# raise and fire (shot at f5), recoil, lower. 18 frames.
+aim = merge(BASE, {"spine": {"rot": (4, 0, -6)}, "chest": {"rot": (2, 0, -14)}, "head": {"rot": (-6, 0, 12)},
+                   "upper_arm.L": {"rot": (-86, -4, 0)}, "forearm.L": {"rot": (-2, 0, 0)}, "hand.L": {"rot": (0, 0, 0)}})
+recoil = merge(aim, {"upper_arm.L": {"rot": (-100, -4, 0)}, "forearm.L": {"rot": (-22, 0, 0)}, "chest": {"rot": (-2, 0, -12)}})
+make_action("Shoot", [(0, BASE), (4, aim), (5, aim), (7, recoil, "BACK", "EASE_OUT"), (11, aim), (18, BASE)])
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export

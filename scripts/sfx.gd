@@ -14,7 +14,7 @@ const SOUNDS := {
 	&"golem_grind": 0, &"golem_sweep": 0, &"golem_roar": 0, &"poise_break": 0,
 	&"golem_death": 0, &"roll": 0, &"knockdown": 0, &"transform": 0, &"drink": 0, &"heal": 0,
 	&"rally": 0, &"critical": 0, &"you_died": 0, &"victory": 0, &"ui_move": 0, &"ui_select": 0,
-	&"ui_back": 0, &"quickstep": 2,
+	&"ui_back": 0, &"quickstep": 2, &"gunshot": 0, &"parry": 0, &"moon_wave": 0, &"buff": 0,
 }
 const BUS := &"SFX"
 const MAX_PLAYERS := 32

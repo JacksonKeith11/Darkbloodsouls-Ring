@@ -182,6 +182,27 @@ def build_all():
         save(f"quickstep_{v}", mix((whoosh(rng, 0.24, 900, 3800 + v * 300, 1500, 0.3), 0.8, 0),
                                    (env(lowpass(noise(0.08, rng), 1200), 0.003, 0.02), 0.35, 0.17)))
 
+    # flintlock: a sharp crack, a low boom and a short ringing tail
+    rng = random.Random(180)
+    save("gunshot", mix((highpass(env(noise(0.03, rng), 0.0002, 0.006), 1500), 1.4, 0),
+                        (thump(0.35, 140, 50, 0.07), 0.9, 0.002),
+                        (env(lowpass(noise(0.5, rng), 1800), 0.001, 0.09), 0.7, 0.003),
+                        (env(bandpass(noise(0.6, rng), 2500, 6000), 0.01, 0.12), 0.15, 0.02)))
+    # parry: a bright ringing clang
+    rng = random.Random(181)
+    save("parry", mix((ping(1.2, [880, 1320, 2093, 2794, 3520], 0.35, rng), 0.8, 0),
+                      (highpass(env(noise(0.04, rng), 0.0005, 0.01), 2000), 1.0, 0),
+                      (env(sine(0.6, 1760, 2640), 0.005, 0.15), 0.25, 0)))
+    # moonlight wave: a shimmering rush
+    rng = random.Random(182)
+    shimmer = mix(*[(env(sine(0.9, f, f * 1.5), 0.05, 0.25), 0.25, 0) for f in (660, 990, 1320)])
+    save("moon_wave", mix((whoosh(rng, 0.7, 500, 3000, 900, 0.3), 0.7, 0), (shimmer, 0.6, 0)))
+    # war cry buff: a rising swell with a growl under it
+    rng = random.Random(183)
+    save("buff", mix((env(sine(0.9, 110, 220), 0.1, 0.3), 0.6, 0),
+                     (env(lowpass(noise(0.9, rng), 500), 0.15, 0.3), 0.5, 0),
+                     (env(sine(0.9, 440, 880), 0.2, 0.25), 0.25, 0.1)))
+
     rng = random.Random(1)
     save("hit_stone_heavy", mix((thump(0.4, 90, 40, 0.12), 1.0, 0),
                                 (env(lowpass(noise(0.3, rng), 1400), 0.001, 0.07), 1.0, 0),

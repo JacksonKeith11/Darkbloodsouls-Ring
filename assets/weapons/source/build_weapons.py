@@ -21,7 +21,7 @@ GOLD = (0.78, 0.6, 0.24)
 RUST = (0.45, 0.3, 0.22)
 BLOOD = (0.42, 0.05, 0.05)
 
-FORMS = ["cleaver", "cleaver_ext", "sword", "greatsword", "cane", "whip", "axe", "poleaxe"]
+FORMS = ["cleaver", "cleaver_ext", "sword", "greatsword", "cane", "whip", "axe", "poleaxe", "pistol"]
 
 
 def _material():
@@ -151,6 +151,15 @@ def build(name, collection):
         b.box((0, 0.2, 0.45), (0.022, 0.03, 0.24), SILVER)
         b.box((0, -0.06, 0.46), (0.02, 0.1, 0.05), DARK, taper_top=0.4)
         b.box((0, 0, 0.57), (0.03, 0.03, 0.04), DARK)
+    elif name == "pistol":
+        # flintlock for the left hand: the barrel runs along the hand bone (+Z here), so it
+        # points where the arm points; -Y here is "up" when the arm is raised to aim
+        b.rod(0.0, 0.34, 0.017, DARK, sides=8, y=-0.04)
+        b.rod(0.31, 0.35, 0.022, GOLD, sides=8, y=-0.04)
+        b.box((0, -0.03, 0.07), (0.045, 0.05, 0.16), DARK)
+        b.box((0, -0.065, 0.02), (0.012, 0.03, 0.04), STEEL)
+        b.box((0, 0.035, -0.005), (0.04, 0.12, 0.05), WOOD)
+        b.box((0, 0.09, -0.02), (0.045, 0.03, 0.06), GOLD)
     elif name == "poleaxe":
         # the haft telescopes out; held two-handed with the left hand low
         b.rod(-0.62, 1.42, 0.022, WOOD, sides=6)

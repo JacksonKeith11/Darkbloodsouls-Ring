@@ -22,8 +22,11 @@ signal flasks_changed(count: int)
 signal weapon_changed(weapon: StringName, form: StringName)
 signal lock_changed(target: Node3D)
 signal died
+signal blood_changed(value: float, max_value: float)
+signal bullets_changed(count: int)
+signal buff_changed(skill_name: String, time_left: float)
 
-enum State { MOVE, ROLL, BACKSTEP, QUICKSTEP, ATTACK, TRANSFORM, DRINK, CRITICAL, STAGGER, DEAD }
+enum State { MOVE, ROLL, BACKSTEP, QUICKSTEP, ATTACK, SHOOT, TRANSFORM, DRINK, CRITICAL, STAGGER, DEAD }
 
 const DEG := PI / 180.0
 const BLEND := 0.08
@@ -106,6 +109,31 @@ const BLEND := 0.08
 @export var drink_heal_at := 0.53
 @export var drink_move_speed := 1.0
 
+@export_group("Gun")
+## The left-hand pistol (E / LT). Shooting an enemy as it winds up certain attacks
+## parries it. Can't be used while the weapon is in a two-handed form.
+@export var max_bullets := 20
+@export var gun_damage := 12.0
+@export var gun_poise := 3.0
+@export var gun_range := 22.0
+@export var shoot_fire_at := 0.15
+@export var shoot_time := 0.55
+@export var shoot_cancel_from := 0.35
+
+@export_group("Skills")
+## Blood fills as you land hits and pays for weapon skills (C / Y).
+@export var max_blood := 100.0
+@export var blood_per_damage := 0.25
+@export var blood_per_critical := 30.0
+
+@export_group("Soft-lock")
+## Not locked on, attacks and shots turn toward an enemy within this range and this angle
+## of where you're pushing (or facing).
+@export var soft_lock_range := 6.0
+@export var soft_lock_cone_deg := 60.0
+@export var soft_lock_gun_range := 22.0
+@export var soft_lock_gun_cone_deg := 35.0
+
 @export_group("Weapons")
 ## Plain transform (not mid-combo): its length and when the weapon changes.
 @export var transform_time := 0.5
@@ -128,6 +156,18 @@ var stamina: float
 var flasks: int
 var lock_target: Node3D = null
 var weapon := &""
+var bullets: int
+var blood := 0.0
+var pistol: MeshInstance3D
+var _gun_attach: BoneAttachment3D
+var _bullet: Hitbox
+var _shot_fired := false
+var _buff := {}
+var _buff_left := 0.0
+var _buff_name := ""
+var _hits_done := 0
+var _wave_fired := false
+var _buff_applied := false
 var form := &""
 var form_index := 0
 
@@ -171,6 +211,7 @@ func _ready() -> void:
 	health = max_health
 	stamina = max_stamina
 	flasks = max_flasks
+	bullets = max_bullets
 	ModelUtil.use_vertex_colours(model)
 	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 	for loop_name in [&"Idle", &"Run", &"TwoH_Idle", &"TwoH_Run", &"StrafeL", &"StrafeR", &"TwoH_StrafeL", &"TwoH_StrafeR"]:
@@ -187,16 +228,35 @@ func _build_weapon_slot() -> void:
 	attach.name = "WeaponAttach"
 	attach.bone_name = "sword"
 	skeleton.add_child(attach)
+	_gun_attach = BoneAttachment3D.new()
+	_gun_attach.name = "GunAttach"
+	_gun_attach.bone_name = "hand.L"
+	skeleton.add_child(_gun_attach)
 	var models: Node = load("res://assets/weapons/weapons.glb").instantiate()
 	for mi in models.find_children("*", "MeshInstance3D", true, false):
 		mi.get_parent().remove_child(mi)
 		mi.owner = null
 		mi.transform = Transform3D.IDENTITY
+		if mi.name == "pistol":
+			mi.position = Vector3(0, 0.03, 0)
+			_gun_attach.add_child(mi)
+			pistol = mi
+			continue
 		mi.visible = false
 		attach.add_child(mi)
 		_meshes[String(mi.name)] = mi
 	models.free()
 	ModelUtil.use_vertex_colours(attach)
+	ModelUtil.use_vertex_colours(_gun_attach)
+
+	# carries a bullet's damage into whatever it hits (it never overlaps anything itself)
+	_bullet = Hitbox.new()
+	_bullet.name = "Bullet"
+	_bullet.collision_layer = 0
+	_bullet.collision_mask = 0
+	_bullet.source = self
+	_bullet.stagger = 0
+	add_child(_bullet)
 
 	sword_hitbox = Hitbox.new()
 	sword_hitbox.name = "WeaponHitbox"
@@ -233,13 +293,30 @@ func _set_form(index: int) -> void:
 	var f: Dictionary = WeaponData.FORMS[form]
 	for mesh_name in _meshes:
 		_meshes[mesh_name].visible = mesh_name == f.mesh
-	var hb: Array = f.hitbox
-	_hitbox_shape.size = Vector3(hb[2], hb[1], hb[2])
-	sword_hitbox.position = Vector3(0, hb[0], 0)  # the grip bone runs along the weapon
+	_fit_hitbox(1.0)
+	if pistol:
+		pistol.visible = not f.two_handed  # two-handed forms put the gun away
 	whip_rope.visible = form == &"whip"
 	whip_rope._points.clear()  # straighten it next frame
 	_combo = 0
 	weapon_changed.emit(weapon, form)
+
+
+## Size the weapon's hitbox for the current form; `reach` stretches it (Whip Crack).
+func _fit_hitbox(reach: float) -> void:
+	var hb: Array = WeaponData.FORMS[form].hitbox
+	var length: float = hb[1] * reach
+	var start: float = hb[0] - hb[1] * 0.5
+	_hitbox_shape.size = Vector3(hb[2], length, hb[2])
+	sword_hitbox.position = Vector3(0, start + length * 0.5, 0)  # the grip bone runs along the weapon
+
+
+func skill_data() -> Dictionary:
+	return WeaponData.SKILLS[form]
+
+
+func can_shoot() -> bool:
+	return bullets > 0 and not form_data().two_handed
 
 
 func form_data() -> Dictionary:
@@ -254,6 +331,7 @@ func _physics_process(delta: float) -> void:
 	_read_buttons(delta)
 	_tick_stamina(delta)
 	_tick_rally(delta)
+	_tick_buff(delta)
 	_validate_lock()
 
 	match state:
@@ -267,6 +345,8 @@ func _physics_process(delta: float) -> void:
 			_state_quickstep(delta)
 		State.ATTACK:
 			_state_attack(delta)
+		State.SHOOT:
+			_state_shoot(delta)
 		State.TRANSFORM:
 			_state_transform(delta)
 		State.DRINK:
@@ -308,6 +388,14 @@ func _read_buttons(delta: float) -> void:
 		request(&"transform")
 	if Input.is_action_just_pressed("use_item"):
 		request(&"drink")
+	if Input.is_action_just_pressed("shoot"):
+		request(&"shoot")
+	if Input.is_action_just_pressed("skill"):
+		request(&"skill")
+	if Input.is_action_just_pressed("target_next"):
+		switch_target(1)
+	if Input.is_action_just_pressed("target_prev"):
+		switch_target(-1)
 	if Input.is_action_just_pressed("lock_on"):
 		toggle_lock()
 
@@ -386,6 +474,16 @@ func _try_actions(allow_roll: bool, allow_attack: bool, in_combo := false) -> bo
 				_buffered = &""
 				_start_transform()
 				return true
+		&"shoot":
+			if allow_attack and can_shoot():
+				_buffered = &""
+				_start_shoot()
+				return true
+		&"skill":
+			if allow_attack and stamina > 0.0 and blood >= skill_data().blood:
+				_buffered = &""
+				_start_skill()
+				return true
 		&"drink":
 			if not in_combo and flasks > 0:
 				_buffered = &""
@@ -410,7 +508,7 @@ func _tick_stamina(delta: float) -> void:
 		_regen_wait = regen_delay * 0.5
 		if stamina <= 0.0:
 			_sprint_spent = true
-	elif state in [State.ROLL, State.BACKSTEP, State.QUICKSTEP, State.ATTACK, State.CRITICAL]:
+	elif state in [State.ROLL, State.BACKSTEP, State.QUICKSTEP, State.ATTACK, State.SHOOT, State.CRITICAL]:
 		pass
 	else:
 		_regen_wait -= delta
@@ -433,7 +531,7 @@ func _tick_rally(delta: float) -> void:
 func _rally_from(dealt: float, multiplier: float) -> void:
 	if rally <= 0.0 or state == State.DEAD:
 		return
-	var regained := minf(rally, dealt * rally_ratio * multiplier)
+	var regained := minf(rally, dealt * rally_ratio * multiplier * _buff.get("rally", 1.0))
 	health = minf(health + regained, max_health)
 	rally -= regained
 	if regained > 0.5:
@@ -442,9 +540,26 @@ func _rally_from(dealt: float, multiplier: float) -> void:
 	rally_changed.emit(rally)
 
 
+func _tick_buff(delta: float) -> void:
+	if _buff_left <= 0.0:
+		return
+	_buff_left -= delta
+	if _buff_left <= 0.0:
+		_buff = {}
+		_buff_name = ""
+		trail.color = Color(1.0, 0.9, 0.75, 0.28)
+	buff_changed.emit(_buff_name, maxf(_buff_left, 0.0))
+
+
+func _gain_blood(amount: float) -> void:
+	blood = minf(blood + amount, max_blood)
+	blood_changed.emit(blood, max_blood)
+
+
 func _on_hit_landed(hurt: Hurtbox) -> void:
 	var dealt := sword_hitbox.damage * hurt.damage_multiplier
 	_rally_from(dealt, form_data().rally)
+	_gain_blood(dealt * blood_per_damage)
 	Sfx.play(&"hit_stone_heavy" if dealt >= 80.0 else &"hit_stone", hurt)
 	var at := _contact_point(hurt)
 	Fx.burst(get_tree().current_scene, at, &"stone", (global_position - at).normalized() + Vector3.UP)
@@ -628,17 +743,16 @@ func _start_attack(m: Dictionary) -> void:
 	_swing_sounded = false
 	_charge = 0.0
 	_charging_done = m.charge <= 0.0
-	sword_hitbox.damage = m.damage
-	sword_hitbox.poise_damage = m.poise
+	_hits_done = 0
+	_wave_fired = false
+	_buff_applied = false
+	_fit_hitbox(m.get("reach", 1.0))
+	sword_hitbox.damage = m.damage * _buff.get("damage", 1.0)
+	sword_hitbox.poise_damage = m.poise * _buff.get("poise", 1.0)
 	sword_hitbox.stagger = 1
 	sword_hitbox.knockback = 1.0
 	sword_hitbox.token = Time.get_ticks_usec()
-	if lock_target:
-		_face_toward(lock_target.get_lock_point() - global_position, 1.0, true)
-	else:
-		var input := _move_input()
-		if input.length() > 0.1:
-			_face_toward(input, 1.0, true)
+	_aim_at_target(soft_lock_range, soft_lock_cone_deg)
 	_anim_name = &""  # restart even if the last swing used the same animation
 	_enter(State.ATTACK)
 	_play(m.anim)
@@ -656,8 +770,8 @@ func _state_attack(delta: float) -> void:
 		else:
 			_charging_done = true
 			var bonus: float = 0.5 * (_charge / m.charge)
-			sword_hitbox.damage = m.damage * (1.0 + bonus)
-			sword_hitbox.poise_damage = m.poise * (1.0 + bonus)
+			sword_hitbox.damage = m.damage * (1.0 + bonus) * _buff.get("damage", 1.0)
+			sword_hitbox.poise_damage = m.poise * (1.0 + bonus) * _buff.get("poise", 1.0)
 	var t := state_time - _charge
 	var active_to: float = windup + m.active
 	var total: float = active_to + m.recovery
@@ -671,13 +785,38 @@ func _state_attack(delta: float) -> void:
 	if (t < windup or charging) and lock_target:
 		_face_toward(lock_target.get_lock_point() - global_position, delta * 0.5)
 
-	sword_hitbox.active = not charging and t >= windup and t < active_to
+	sword_hitbox.active = not charging and t >= windup and t < active_to and not m.get("no_hit", false)
+	if sword_hitbox.active and m.has("hits"):
+		# multi-hit skills: rearm the blade so it can land again
+		var idx := clampi(int((t - windup) / (m.active / m.hits)), 0, m.hits - 1)
+		if idx != _hits_done:
+			_hits_done = idx
+			sword_hitbox.rearm()
+	if t >= windup and m.has("projectile") and not _wave_fired:
+		_wave_fired = true
+		_fire_wave(m.projectile)
+	if t >= windup and m.has("buff") and not _buff_applied:
+		_buff_applied = true
+		_buff = m.buff
+		_buff_left = m.buff.time
+		_buff_name = m.name
+		trail.color = Color(1.0, 0.55, 0.2, 0.4)
+		Sfx.play(&"buff", self)
+		Fx.burst(get_tree().current_scene, global_position + Vector3.UP * 1.0, &"crit", Vector3.UP)
 	if not _swing_sounded and not charging and t >= windup - 0.05:
 		_swing_sounded = true
 		var heavy: bool = m.cost >= 20.0 or form_data().two_handed
 		Sfx.play(&"swing_whip" if form == &"whip" else (&"swing_heavy" if heavy else &"swing_light"), self, -2.0)
 	if charging:
 		anim.speed_scale = 0.0
+	elif m.get("repeat", false) and t >= windup and t < active_to:
+		# a flurry: replay the strike part of the animation once per hit
+		var marks: Array = WeaponData.ANIM_MARKS[m.anim]
+		var each: float = m.active / m.hits
+		var sub := fmod(t - windup, each) / each
+		var from_time: float = marks[0] - (marks[1] - marks[0]) * 0.6  # a little before the strike
+		anim.speed_scale = 0.0
+		anim.seek(lerpf(from_time, marks[1], sub), true)
 	else:
 		_sync(m.anim, [windup, active_to, total], WeaponData.ANIM_MARKS[m.anim], t)
 
@@ -686,7 +825,162 @@ func _state_attack(delta: float) -> void:
 		return
 	if t >= total:
 		sword_hitbox.active = false
+		_fit_hitbox(1.0)
 		_enter(State.MOVE)
+
+
+func _start_skill() -> void:
+	var m := skill_data()
+	blood -= m.blood
+	blood_changed.emit(blood, max_blood)
+	_combo = 0
+	_start_attack(m)
+
+
+## The Moonlight Wave: a crescent that flies straight ahead from the blade.
+func _fire_wave(p: Dictionary) -> void:
+	var wave := Projectile.new()
+	wave.name = "MoonWave"
+	wave.collision_layer = 0
+	wave.collision_mask = 16  # enemy_hurtbox
+	wave.source = self
+	wave.damage = p.damage * _buff.get("damage", 1.0)
+	wave.poise_damage = p.poise
+	wave.stagger = 0
+	wave.token = Time.get_ticks_usec()
+	wave.setup(_facing(), p.speed, p.range)
+	wave.landed.connect(func(hurt: Hurtbox) -> void:
+		var dealt: float = wave.damage * hurt.damage_multiplier
+		_rally_from(dealt, form_data().rally)
+		_gain_blood(dealt * blood_per_damage)
+		Sfx.play(&"hit_stone_heavy", hurt)
+		Fx.burst(get_tree().current_scene, hurt.global_position, &"stone"))
+	get_tree().current_scene.add_child(wave)
+	wave.global_position = global_position + Vector3.UP * 1.1 + _facing() * 1.2
+	Sfx.play(&"moon_wave", self)
+
+
+# ------------------------------------------------------------------ the gun
+
+func _start_shoot() -> void:
+	bullets -= 1
+	bullets_changed.emit(bullets)
+	_shot_fired = false
+	sword_hitbox.active = false
+	_aim_at_target(soft_lock_gun_range, soft_lock_gun_cone_deg)
+	_anim_name = &""
+	_enter(State.SHOOT)
+	_play(&"Shoot")
+
+
+func _state_shoot(delta: float) -> void:
+	velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
+	velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+	if lock_target and state_time < shoot_fire_at:
+		_face_toward(lock_target.get_lock_point() - global_position, delta)
+	_sync(&"Shoot", [shoot_fire_at, shoot_time], [0.167, 0.6])
+	if not _shot_fired and state_time >= shoot_fire_at:
+		_shot_fired = true
+		_fire()
+	if state_time >= shoot_cancel_from and _try_actions(true, true):
+		return
+	if state_time >= shoot_time:
+		_enter(State.MOVE)
+
+
+## Hitscan from the muzzle toward the target (or straight ahead). A hit on an enemy that's
+## winding up a parryable attack parries it.
+func _fire() -> void:
+	var muzzle := _gun_attach.global_transform * Vector3(0, 0.4, 0)
+	var target := lock_target if lock_target else _soft_target(soft_lock_gun_range, soft_lock_gun_cone_deg)
+	var dir := _facing()
+	if target:
+		dir = (target.get_lock_point() - muzzle).normalized()
+	var end := muzzle + dir * gun_range
+	var q := PhysicsRayQueryParameters3D.create(muzzle, end, 1 | 16)  # world, enemy hurtboxes
+	q.collide_with_areas = true
+	q.collide_with_bodies = true
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	Sfx.play(&"gunshot", self)
+	Game.shake(0.15)
+	Fx.muzzle(get_tree().current_scene, muzzle, dir)
+	if not hit.is_empty():
+		end = hit.position
+		if hit.collider is Hurtbox:
+			var hurt: Hurtbox = hit.collider
+			_bullet.damage = gun_damage * _buff.get("damage", 1.0)
+			_bullet.poise_damage = gun_poise
+			_bullet.token = Time.get_ticks_usec()
+			_bullet.global_position = end
+			hurt.receive(_bullet)
+			Fx.burst(get_tree().current_scene, end, &"stone", -dir + Vector3.UP * 0.5)
+			if hurt.target and hurt.target.has_method("on_shot"):
+				hurt.target.on_shot(self, muzzle.distance_to(end))
+	Fx.tracer(get_tree().current_scene, muzzle, end)
+
+
+# ------------------------------------------------------------------ soft-lock and targets
+
+## Not locked on: an enemy within `reach` and within `cone` degrees of where you're pushing
+## (or facing).
+func _soft_target(reach: float, cone: float) -> Node3D:
+	var ref := _move_input()
+	if ref.length() < 0.1:
+		ref = _facing()
+	ref = ref.normalized()
+	var best: Node3D = null
+	var best_score := INF
+	for n in get_tree().get_nodes_in_group("lock_target"):
+		if not n.has_method("get_lock_point") or not n.is_alive():
+			continue
+		var to: Vector3 = n.global_position - global_position
+		to.y = 0.0
+		var dist := to.length()
+		if dist > reach or dist < 0.01:
+			continue
+		var angle := ref.angle_to(to.normalized())
+		if angle > cone * DEG:
+			continue
+		var score := angle * 4.0 + dist * 0.3
+		if score < best_score:
+			best_score = score
+			best = n
+	return best
+
+
+## Turn to the lock target, or a soft-lock target, or wherever you're pushing.
+func _aim_at_target(reach: float, cone: float) -> void:
+	var target := lock_target if lock_target else _soft_target(reach, cone)
+	if target:
+		var to: Vector3 = target.get_lock_point() - global_position
+		_face_toward(to, 1.0, true)
+	else:
+		var input := _move_input()
+		if input.length() > 0.1:
+			_face_toward(input, 1.0, true)
+
+
+## Locked on: move the lock to the next target to the right (+1) or left (-1) on screen.
+func switch_target(direction: int) -> void:
+	if lock_target == null or camera_rig == null:
+		return
+	var cam := camera_rig.camera
+	var cur_x := cam.unproject_position(lock_target.get_lock_point()).x
+	var best: Node3D = null
+	var best_dx := INF
+	for n in get_tree().get_nodes_in_group("lock_target"):
+		if n == lock_target or not n.has_method("get_lock_point") or not n.is_alive():
+			continue
+		var p: Vector3 = n.get_lock_point()
+		if global_position.distance_to(p) > lock_range or cam.is_position_behind(p):
+			continue
+		var dx := (cam.unproject_position(p).x - cur_x) * direction
+		if dx > 0.0 and dx < best_dx:
+			best_dx = dx
+			best = n
+	if best:
+		_set_lock(best)
 
 
 func _start_transform() -> void:
@@ -775,6 +1069,7 @@ func _state_critical(delta: float) -> void:
 		_crit_dealt = true
 		_crit_target.receive_critical(critical_damage)
 		_rally_from(critical_damage, 1.0)
+		_gain_blood(blood_per_critical)
 		Sfx.play(&"critical", self, 2.0)
 		Fx.burst(get_tree().current_scene, _crit_target.get_lock_point(), &"crit", global_position - _crit_target.global_position + Vector3.UP)
 		Game.hit_stop(0.12)
@@ -905,6 +1200,8 @@ func _die() -> void:
 		return
 	rally = 0.0
 	rally_changed.emit(rally)
+	_buff = {}
+	_buff_left = 0.0
 	_set_lock(null)
 	sword_hitbox.active = false
 	_enter(State.DEAD)

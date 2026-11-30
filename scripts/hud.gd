@@ -21,6 +21,10 @@ var prompt: Label
 var hints: Label
 var reticle: Control
 var flask_label: Label
+var bullets_label: Label
+var blood_bar: StatBar
+var skill_label: Label
+var buff_label: Label
 var weapon_label: Label
 var _serif: SystemFont
 
@@ -49,13 +53,29 @@ func _ready() -> void:
 	st_bar.position = Vector2(36, 52)
 	st_bar.size = Vector2(player.max_stamina * 2.8, 10)
 	root.add_child(st_bar)
+	blood_bar = StatBar.new()
+	blood_bar.fill = Color(0.62, 0.05, 0.12)
+	blood_bar.trail_color = Color(0.62, 0.05, 0.12)
+	blood_bar.position = Vector2(36, 67)
+	blood_bar.size = Vector2(player.max_blood * 2.2, 7)
+	root.add_child(blood_bar)
+	blood_bar.set_values(player.blood, player.max_blood)
 	flask_label = _label("", 20, Color(1.0, 0.72, 0.36))
-	flask_label.position = Vector2(36, 70)
+	flask_label.position = Vector2(36, 80)
 	root.add_child(flask_label)
 	_set_flasks(player.flasks)
+	bullets_label = _label("", 18, Color(0.82, 0.84, 0.88))
+	bullets_label.position = Vector2(220, 82)
+	root.add_child(bullets_label)
 	weapon_label = _label("", 18, Color(0.9, 0.86, 0.78), _serif)
-	weapon_label.position = Vector2(36, 96)
+	weapon_label.position = Vector2(36, 106)
 	root.add_child(weapon_label)
+	skill_label = _label("", 15, Color(0.85, 0.82, 0.75, 0.8))
+	skill_label.position = Vector2(36, 130)
+	root.add_child(skill_label)
+	buff_label = _label("", 16, Color(1.0, 0.62, 0.3))
+	buff_label.position = Vector2(36, 152)
+	root.add_child(buff_label)
 	_set_weapon(player.weapon, player.form)
 	hp_bar.set_values(player.health, player.max_health)
 	st_bar.set_values(player.stamina, player.max_stamina)
@@ -85,8 +105,8 @@ func _ready() -> void:
 	prompt.visible = false
 	root.add_child(prompt)
 
-	hints = _label("WASD move  ·  Space roll / backstep (hold: sprint)  ·  LMB attack  ·  Shift+LMB heavy (hold to charge)  ·  RMB / F transform  ·  R flask  ·  MMB / Q lock on  ·  Esc pause\n"
-		+ "Pad: stick move  ·  B roll (hold: sprint)  ·  RB attack  ·  RT heavy  ·  LB transform  ·  X flask  ·  R3 lock on  ·  Start pause", 14, Color(0.85, 0.82, 0.75, 0.6))
+	hints = _label("WASD move  ·  Space dodge (hold: sprint)  ·  LMB attack  ·  Shift+LMB heavy  ·  RMB / F transform  ·  E shoot  ·  C skill  ·  R flask  ·  MMB / Q lock on (wheel: switch)  ·  Esc pause\n"
+		+ "Pad: stick move  ·  B dodge  ·  RB attack  ·  RT heavy  ·  LB transform  ·  LT shoot  ·  Y skill  ·  X flask  ·  R3 lock on (flick: switch)  ·  Start pause", 14, Color(0.85, 0.82, 0.75, 0.6))
 	root.add_child(hints)
 	Game.settings_changed.connect(_apply_settings)
 	_apply_settings()
@@ -97,6 +117,12 @@ func _ready() -> void:
 	player.flasks_changed.connect(_set_flasks)
 	player.rally_changed.connect(hp_bar.set_extra)
 	player.weapon_changed.connect(_set_weapon)
+	player.bullets_changed.connect(func(_c: int) -> void: _update_bullets())
+	player.blood_changed.connect(func(v: float, m: float) -> void:
+		blood_bar.set_values(v, m)
+		_update_skill())
+	player.buff_changed.connect(func(n: String, left: float) -> void:
+		buff_label.text = "%s  %ds" % [n, ceili(left)] if left > 0.0 else "")
 	golem.health_changed.connect(boss_bar.set_values)
 	golem.awakened.connect(_on_boss_awake)
 	golem.died.connect(_on_boss_died)
@@ -128,6 +154,30 @@ func _set_weapon(weapon: StringName, form: StringName) -> void:
 		return
 	var f: Dictionary = WeaponData.FORMS[form]
 	weapon_label.text = f.name + ("  ·  two-handed" if f.two_handed else "")
+	blood_bar.mark = WeaponData.SKILLS[form].blood
+	blood_bar.queue_redraw()
+	_update_skill()
+	_update_bullets()
+
+
+func _update_skill() -> void:
+	if player.weapon == &"":
+		return
+	var s: Dictionary = player.skill_data()
+	var ready: bool = player.blood >= s.blood
+	skill_label.text = "Skill (C / Y): %s  ·  %d blood" % [s.name, int(s.blood)]
+	skill_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4) if ready else Color(0.85, 0.82, 0.75, 0.6))
+
+
+func _update_bullets() -> void:
+	if player.weapon == &"":
+		return
+	if player.form_data().two_handed:
+		bullets_label.text = "Gun holstered (two-handed)"
+		bullets_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.62, 0.7))
+	else:
+		bullets_label.text = "Bullets  %d" % player.bullets
+		bullets_label.add_theme_color_override("font_color", Color(0.82, 0.84, 0.88))
 
 
 func _apply_settings() -> void:

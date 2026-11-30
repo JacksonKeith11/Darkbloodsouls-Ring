@@ -50,6 +50,13 @@ func set_active(value: bool) -> void:
 	_refresh_debug()
 
 
+## Start a fresh hit while staying active (multi-hit moves): everything can be hit again,
+## and the new token makes it count as a separate attack.
+func rearm() -> void:
+	_already_hit.clear()
+	token = Time.get_ticks_usec() + randi() % 1000
+
+
 func _physics_process(_delta: float) -> void:
 	if not active:
 		return

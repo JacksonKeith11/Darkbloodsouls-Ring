@@ -50,6 +50,8 @@ const ANIM_MARKS := {
 	&"TwoH_Sweep": [0.267, 0.4, 0.867],
 	&"TwoH_Heavy": [0.533, 0.7, 1.333],
 	&"Spin": [0.2, 0.667, 1.0],
+	&"Transform": [0.267, 0.3, 0.5],
+	&"Shoot": [0.167, 0.2, 0.6],
 }
 
 
@@ -116,4 +118,36 @@ static var FORMS := {
 		"heavy": move(&"Spin", 0.32, 0.47, 0.45, 100, 50, 0.4, 32, 0.6),
 		"transform_attack": move(&"TwoH_Sweep", 0.26, 0.15, 0.50, 62, 26, 2.2, 20),
 	},
+}
+
+
+## Weapon skills, one per form (C / Y). A skill is a move (see move()) paid for with blood
+## (the bar that fills as you land hits) instead of mostly stamina, plus:
+##   name, blood: its cost
+##   hits: the live frames hit this many times (rearming the hitbox between)
+##   repeat: replay the strike for each hit (flurries), rather than one long swing
+##   projectile: {damage, poise, speed, range}: fires a crescent wave when the windup ends
+##   buff: {damage, poise, rally, time}: multiplies your attacks for `time` seconds
+##   reach: stretches the weapon's hitbox while it swings
+##   no_hit: the move itself can't hit (a buff)
+static func skill(skill_name: String, blood: float, m: Dictionary, extra := {}) -> Dictionary:
+	var out := m.duplicate()
+	out.merge(extra)
+	out["name"] = skill_name
+	out["blood"] = blood
+	out["skill"] = true
+	return out
+
+
+static var SKILLS := {
+	&"cleaver": skill("Serrated Flurry", 35, move(&"Light2", 0.14, 0.36, 0.35, 22, 6, 3.0, 10), {"hits": 3, "repeat": true}),
+	&"cleaver_ext": skill("Saw Grind", 50, move(&"TwoH_Sweep", 0.26, 0.60, 0.45, 20, 8, 1.0, 16), {"hits": 5}),
+	&"sword": skill("Moonlight Thrust", 40, move(&"Thrust", 0.30, 0.16, 0.50, 95, 40, 7.0, 18)),
+	&"greatsword": skill("Moonlight Wave", 60, move(&"TwoH_Heavy", 0.55, 0.18, 0.70, 70, 40, 1.4, 22),
+		{"projectile": {"damage": 90.0, "poise": 30.0, "speed": 16.0, "range": 16.0}}),
+	&"cane": skill("Needle Flurry", 35, move(&"Thrust", 0.12, 0.40, 0.32, 18, 4, 2.6, 10), {"hits": 4, "repeat": true}),
+	&"whip": skill("Whip Crack", 45, move(&"Lash", 0.30, 0.20, 0.50, 70, 45, 1.0, 18), {"reach": 1.35}),
+	&"axe": skill("Hunter's Rally", 50, move(&"Transform", 0.30, 0.05, 0.40, 0, 0, 0.0, 0),
+		{"no_hit": true, "buff": {"damage": 1.3, "poise": 1.3, "rally": 1.5, "time": 15.0}}),
+	&"poleaxe": skill("Whirlwind", 55, move(&"Spin", 0.25, 0.60, 0.50, 45, 18, 0.6, 24), {"hits": 3}),
 }

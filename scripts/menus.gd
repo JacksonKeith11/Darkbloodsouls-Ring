@@ -316,8 +316,11 @@ func _build_controls() -> void:
 		["Light attack", "Left click", "RB"],
 		["Heavy attack (hold to charge)", "Shift + left click", "RT"],
 		["Transform weapon", "Right click or F", "LB"],
+		["Shoot (parry)", "E", "LT"],
+		["Weapon skill", "C", "Y"],
 		["Drink from flask", "R", "X"],
 		["Lock on", "Middle click or Q", "R3"],
+		["Switch target", "Mouse wheel", "Flick right stick"],
 		["Pause", "Esc", "Start"],
 		["Show hitboxes", "F1", "Back"],
 	]
@@ -331,5 +334,5 @@ func _build_controls() -> void:
 			var l := _text(r[i], 17, GOLD if r[0] == "" else (INK if i == 0 else Color(0.85, 0.82, 0.75)))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			grid.add_child(l)
-	col.add_child(_text("Pressing transform mid-combo does a transform attack.", 15))
+	col.add_child(_text("Transform mid-combo for a transform attack.  Shoot just before the golem's sweep or charge lands to parry it.", 15))
 	_button(col, "Back", back, 560)

@@ -390,6 +390,126 @@ func _ready() -> void:
 	_check(count >= 15 and used.size() >= 6, "in a free fight it keeps attacking and mixes it up (%d attacks: %s)" % [count, str(used)])
 	_check(used.has(&"Roar") and used.has(&"Burst"), "the free fight reaches phase two and uses the burst")
 
+	# --- the gun and parries
+	await _reset(8.0, &"holy_sword")
+	_lock(true)
+	player.request(&"shoot")
+	await _seconds(0.5)
+	_check(player.bullets == player.max_bullets - 1 and golem.health < golem.max_health,
+		"a shot uses a bullet and hits from 8 m (%.0f damage)" % (golem.max_health - golem.health))
+	await _reset(5.0, &"holy_sword", 1)
+	_lock(true)
+	player.request(&"shoot")
+	await _frames(3)
+	_check(player.state != Player.State.SHOOT and player.bullets == player.max_bullets, "two-handed forms can't shoot")
+	await _reset(5.0, &"holy_sword")
+	player.bullets = 0
+	player.request(&"shoot")
+	await _frames(3)
+	_check(player.state != Player.State.SHOOT, "no bullets, no shot")
+	_lock(false)
+
+	await _reset(3.5, &"holy_sword")
+	_lock(true)
+	golem.start_attack(&"Sweep")
+	while golem.anim.current_animation_position * 30.0 < 27.0 - player.shoot_fire_at * 30.0:
+		await _frames(1)
+	player.request(&"shoot")
+	await _seconds(0.3)
+	_check(golem.state == Golem.State.STAGGERED and player.health == player.max_health,
+		"a shot just before the sweep lands parries it (%s)" % Golem.State.keys()[golem.state])
+	await _seconds(0.6)
+	player.request(&"attack")
+	await _frames(2)
+	_check(player.state == Player.State.CRITICAL, "a parried golem takes a critical hit")
+	await _seconds(1.5)
+	await _reset(3.5, &"holy_sword")
+	_lock(true)
+	golem.start_attack(&"Sweep")
+	await _seconds(0.2)
+	player.request(&"shoot")
+	await _seconds(0.3)
+	_check(golem.state == Golem.State.ATTACK, "shooting too early doesn't parry")
+	await _reset(4.0, &"holy_sword")
+	_lock(true)
+	golem.start_attack(&"Slam")
+	await _seconds(1.2)
+	player.request(&"shoot")
+	await _seconds(0.3)
+	_check(golem.state == Golem.State.ATTACK, "the slam can't be parried")
+	_lock(false)
+
+	# --- weapon skills and blood
+	await _reset(2.0, &"saw_cleaver")
+	player.request(&"skill")
+	await _frames(2)
+	_check(player.state != Player.State.ATTACK or player._move.get("skill", false) == false, "no skill without enough blood")
+	player.request(&"attack")
+	await _seconds(0.8)
+	_check(player.blood > 0.0, "landing hits fills the blood bar (%.1f)" % player.blood)
+	var skill_hp := {}
+	for w in WeaponData.ORDER:
+		for f in 2:
+			await _reset(2.2, w, f)
+			player.blood = player.max_blood
+			var sk: Dictionary = player.skill_data()
+			player.request(&"skill")
+			await _frames(2)
+			_check(is_equal_approx(player.blood, player.max_blood - sk.blood), "%s costs %d blood" % [sk.name, int(sk.blood)])
+			await _seconds(sk.windup + sk.active + sk.recovery + 0.4)
+			skill_hp[player.form] = golem.max_health - golem.health
+	_check(skill_hp[&"cleaver"] >= 22.0 * 3 - 1.0, "Serrated Flurry hits three times (%.0f)" % skill_hp[&"cleaver"])
+	_check(skill_hp[&"cleaver_ext"] >= 20.0 * 4, "Saw Grind keeps grinding (%.0f)" % skill_hp[&"cleaver_ext"])
+	_check(skill_hp[&"cane"] >= 18.0 * 3, "Needle Flurry hits several times (%.0f)" % skill_hp[&"cane"])
+	_check(skill_hp[&"poleaxe"] >= 45.0 * 2, "Whirlwind hits more than once (%.0f)" % skill_hp[&"poleaxe"])
+	_check(skill_hp[&"axe"] == 0.0 and player._buff.is_empty(), "Hunter's Rally deals no damage itself")
+	await _reset(10.0, &"holy_sword", 1)
+	player.blood = player.max_blood
+	player.request(&"skill")
+	await _seconds(1.6)
+	_check(golem.max_health - golem.health >= 89.0, "Moonlight Wave hits from 10 m (%.0f)" % (golem.max_health - golem.health))
+	await _reset(1.9, &"hunter_axe")
+	player.blood = player.max_blood
+	player.request(&"skill")
+	await _seconds(0.8)
+	_check(player._buff_left > 10.0, "Hunter's Rally buffs you (%.0f s)" % player._buff_left)
+	player.request(&"attack")
+	await _seconds(0.7)
+	_check(golem.max_health - golem.health >= 42.0 * 1.3 - 1.0, "buffed attacks hit harder (%.0f)" % (golem.max_health - golem.health))
+	await _reset(3.8, &"threaded_cane", 1)
+	player.blood = player.max_blood
+	player._set_form(1)
+	var crack_reach := player._hitbox_shape.size.y
+	player.request(&"skill")
+	await _seconds(0.4)
+	_check(player._hitbox_shape.size.y > crack_reach * 1.3, "Whip Crack stretches the whip's reach")
+
+	# --- soft-lock and switching targets
+	await _reset(3.0)
+	player.model.rotation.y += deg_to_rad(40.0)
+	var off_before := rad_to_deg(player._facing().angle_to((golem.global_position - player.global_position).normalized()))
+	player.request(&"attack")
+	await _frames(3)
+	var off_after := rad_to_deg(player._facing().angle_to(Vector3(golem.global_position.x - player.global_position.x, 0, golem.global_position.z - player.global_position.z).normalized()))
+	_check(off_before > 30.0 and off_after < 8.0, "not locked on, an attack turns toward a nearby enemy (%.0f° → %.0f°)" % [off_before, off_after])
+	await _seconds(1.0)
+	var second: Golem = load("res://scenes/golem.tscn").instantiate()
+	second.ai_enabled = false
+	main.add_child(second)
+	second.global_position = golem.global_position + Vector3(7.0, 0, 3.0)
+	await _reset(6.0)
+	await _frames(5)
+	_lock(true)
+	var first := player.lock_target
+	player.switch_target(1)
+	var after_right := player.lock_target
+	player.switch_target(-1)
+	_check(first == golem and after_right == second and player.lock_target == golem,
+		"switching targets moves the lock and back")
+	_lock(false)
+	second.queue_free()
+	await _frames(2)
+
 	# --- sound, effects and animation polish
 	var missing_sfx := []
 	for key in Sfx.SOUNDS:
@@ -512,6 +632,10 @@ func _reset(distance: float, weapon_id := &"saw_cleaver", form := 0, behind := f
 	player.rally = 0.0
 	player.stamina = player.max_stamina
 	player.flasks = player.max_flasks
+	player.bullets = player.max_bullets
+	player.blood = 0.0
+	player._buff = {}
+	player._buff_left = 0.0
 	player._buffered = &""
 	player._last_hit_token = -1
 	player._enter(Player.State.MOVE)

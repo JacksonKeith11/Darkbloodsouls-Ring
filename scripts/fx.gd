@@ -30,6 +30,47 @@ static func burst(parent: Node, at: Vector3, kind: StringName, toward := Vector3
 			t.tween_callback(light.queue_free)
 
 
+## A gunshot's flash: a burst of sparks and a blink of light at the muzzle.
+static func muzzle(parent: Node, at: Vector3, dir: Vector3) -> void:
+	_spray(parent, at, dir, Color(1.0, 0.75, 0.35), 12, 0.03, 4.0, 9.0, 0.18, true)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.75, 0.4)
+	light.light_energy = 5.0
+	light.omni_range = 5.0
+	parent.add_child(light)
+	light.global_position = at
+	var t := light.create_tween()
+	t.tween_property(light, "light_energy", 0.0, 0.08)
+	t.tween_callback(light.queue_free)
+
+
+## A bullet's streak from the muzzle to where it hit, fading in a few frames.
+static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
+	var length := from.distance_to(to)
+	if length < 0.05:
+		return
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.012
+	c.bottom_radius = 0.012
+	c.height = length
+	c.radial_segments = 6
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(1.0, 0.85, 0.55, 0.9)
+	c.material = mat
+	mi.mesh = c
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = (from + to) * 0.5
+	mi.global_basis = Basis(Quaternion(Vector3.UP, (to - from).normalized()))
+	var t := mi.create_tween()
+	t.tween_property(mat, "albedo_color:a", 0.0, 0.1)
+	t.tween_callback(mi.queue_free)
+
+
 static func _mist(parent: Node, at: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	var q := QuadMesh.new()

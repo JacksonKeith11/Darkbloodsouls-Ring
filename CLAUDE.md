@@ -9,7 +9,7 @@ design numbers and the layout; this file covers how to work on it.
 
 - Work so far has been committed and pushed straight to `main`. There's no CI yet.
 - Run the combat test before every push. It must end `RESULT: 0 failure(s)`:
-  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 3 minutes, 80+ checks).
+  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 4 minutes, 115+ checks).
 - When a change alters a design number, a control or how something works, update README.md in the same
   commit. Add a check to `tests/combat_test.gd` for each new mechanic.
 - Commit generated outputs (`*.glb`, `assets/sfx/*.wav`) together with the script change that made them.
@@ -54,6 +54,12 @@ Nothing is preinstalled. Get them like this:
   situational weights. A new move needs an action in `build_golem.py`, an entry there, and any new
   hitboxes in `hitbox_defs`. Phase two scales animation speed, so read frames from
   `anim.current_animation_position`, never from elapsed time.
+- **glTF mirrors angles:** Blender's XY becomes Godot's X/-Z, so an arc built from 0° to +θ in Blender
+  runs from 0° to −θ in Godot. That's why the lintels are rotated by `-(a + bay)` in `arena.gd`.
+- **Rendering here:** the software Vulkan renderer bands smooth gradients (the sky) and is slow with
+  volumetric fog. Judge colour and banding on a real GPU, and use the screenshots for layout and composition.
+- **Skills and the gun are data:** `WeaponData.SKILLS` holds each form's skill (hits, repeat, projectile,
+  buff, reach, no_hit), and parry windows are the `parry` entries in the golem's `attacks` table.
 - **One hit per attack:** set `hitbox.token` once per attack on every hitbox it uses, so a fist and a
   shockwave can't both land.
 - **Rigid skinning:** every mesh part is weighted 1.0 to one bone. There's no weight painting. Gaps at
@@ -75,6 +81,7 @@ Nothing is preinstalled. Get them like this:
 blender -b -P assets/knight/source/build_knight.py -- /tmp/knight && cp /tmp/knight/knight.glb assets/knight/
 blender -b -P assets/weapons/source/build_weapons.py -- /tmp/weapons && cp /tmp/weapons/weapons.glb assets/weapons/
 blender -b -P assets/golem/source/build_golem.py -- /tmp/golem && cp /tmp/golem/golem.glb assets/golem/
+blender -b -P assets/arena/source/build_arena.py -- /tmp/arena && cp /tmp/arena/arena.glb assets/arena/
 python3 tools/make_sounds.py
 godot --headless --import
 ```

@@ -35,6 +35,15 @@ func _ready() -> void:
 	# drink from the flask: R, X
 	_keys("use_item", [KEY_R])
 	_button("use_item", JOY_BUTTON_X)
+	# the pistol: E, LT
+	_keys("shoot", [KEY_E])
+	_axis("shoot", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	# weapon skill: C, Y
+	_keys("skill", [KEY_C])
+	_button("skill", JOY_BUTTON_Y)
+	# switch lock target: mouse wheel (the right stick flick is read in camera_rig.gd)
+	_mouse("target_next", MOUSE_BUTTON_WHEEL_DOWN)
+	_mouse("target_prev", MOUSE_BUTTON_WHEEL_UP)
 	# lock on: middle mouse or Q, right stick click
 	_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
 	_keys("lock_on", [KEY_Q])

@@ -18,6 +18,7 @@ extends Node3D
 @export var lock_tilt_deg := 12.0
 
 var _shake := 0.0
+var _flick_x := 0.0
 var _recentering := false
 
 @onready var yaw: Node3D = $Yaw
@@ -81,6 +82,11 @@ func _process(delta: float) -> void:
 		pitch.rotation.x = lerp_angle(pitch.rotation.x, want_pitch, k)
 		arm.spring_length = lerpf(arm.spring_length, lock_distance, k)
 		_recentering = false
+		# flick the right stick to switch targets
+		var sx := Input.get_axis("cam_left", "cam_right") if player.input_enabled else 0.0
+		if absf(sx) > 0.75 and absf(_flick_x) <= 0.75:
+			player.switch_target(1 if sx > 0.0 else -1)
+		_flick_x = sx
 	else:
 		var stick := Input.get_vector("cam_left", "cam_right", "cam_up", "cam_down") if player.input_enabled else Vector2.ZERO
 		if stick.length() > 0.0:

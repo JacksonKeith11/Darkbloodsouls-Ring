@@ -21,6 +21,7 @@ extends CharacterBody3D
 
 signal health_changed(value: float, max_value: float)
 signal poise_broken
+signal parried
 signal phase_changed(phase: int)
 signal awakened
 signal died
@@ -44,6 +45,9 @@ const FPS := 30.0
 @export var recover_time := Vector2(0.6, 1.3)
 ## Closer than this in front of it, it backs off a step.
 @export var personal_space := 1.7
+
+## A gunshot from closer than this, during an attack's parry window, parries it.
+@export var parry_range := 9.0
 
 @export_group("Phase two")
 ## Fraction of health where phase two starts.
@@ -74,7 +78,8 @@ const FPS := 30.0
 ##   whoosh: frame for the swing sound.
 ## Optional: hold [frame, seconds] freezes the windup (the delayed slam); move [from, to,
 ##   speed] drives it forward (the charge); chain {next, chance [phase 1, phase 2]} goes
-##   straight into another attack; steps: frames with a footfall.
+##   straight into another attack; steps: frames with a footfall; parry [from, to]: frames
+##   where a gunshot parries it (the moment before it lands).
 var attacks := {
 	&"Slam": {
 		"anim": &"Slam", "range": Vector2(0.0, 5.2), "angle": 40.0, "weight": 1.0, "cooldown": 1.5, "phase": 1,
@@ -93,12 +98,14 @@ var attacks := {
 		"track_until": 26, "track_rate": 2.6,
 		"windows": {&"hand_r": Vector2(33, 44), &"forearm_r": Vector2(33, 44)},
 		"impact": -1, "whoosh": 33, "chain": {"next": &"SweepBack", "chance": [0.3, 0.65]},
+		"parry": Vector2(24, 34),
 	},
 	&"SweepBack": {
 		"anim": &"SweepBack", "range": Vector2(0.0, 4.2), "angle": 45.0, "weight": 0.5, "cooldown": 3.0, "phase": 1,
 		"track_until": 26, "track_rate": 2.6,
 		"windows": {&"hand_l": Vector2(33, 44), &"forearm_l": Vector2(33, 44)},
 		"impact": -1, "whoosh": 33, "chain": {"next": &"Slam", "chance": [0.0, 0.4]},
+		"parry": Vector2(24, 34),
 	},
 	&"Stomp": {
 		"anim": &"Stomp", "range": Vector2(0.0, 3.6), "angle": 180.0, "weight": 0.25, "cooldown": 4.0, "phase": 1,
@@ -111,6 +118,7 @@ var attacks := {
 		"track_until": 18, "track_rate": 3.0, "move": Vector3(20, 50, 12.0),
 		"windows": {&"charge": Vector2(20, 46)},
 		"impact": -1, "whoosh": 18, "steps": [20, 26, 32, 38, 44],
+		"parry": Vector2(12, 40),
 	},
 	&"Burst": {
 		"anim": &"Burst", "range": Vector2(0.0, 5.0), "angle": 180.0, "weight": 0.6, "cooldown": 10.0, "phase": 2,
@@ -707,6 +715,28 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 		if poise <= 0.0:
 			_break_poise()
 	return true
+
+
+## True while the current attack can be parried by a gunshot.
+func in_parry_window() -> bool:
+	if state != State.ATTACK or _current == &"":
+		return false
+	var a: Dictionary = attacks[_current]
+	if not a.has("parry"):
+		return false
+	var frame := anim.current_animation_position * FPS
+	return frame >= a.parry.x and frame <= a.parry.y
+
+
+## A gunshot hit it. In a parry window, it's knocked to its knees, open to a critical hit.
+func on_shot(_shooter: Node3D, distance: float) -> void:
+	if distance > parry_range or not in_parry_window():
+		return
+	Sfx.play(&"parry", self, 2.0, 0.0)
+	Game.hit_stop(0.15)
+	Fx.burst(get_parent(), get_lock_point(), &"crit", Vector3.UP)
+	_break_poise()
+	parried.emit()
 
 
 ## Poise gone: drops to one knee, core exposed, open to a critical hit.
