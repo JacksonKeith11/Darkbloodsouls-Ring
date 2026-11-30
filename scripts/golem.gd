@@ -2,15 +2,26 @@ class_name Golem
 extends CharacterBody3D
 ## The Mossbound Colossus.
 ##
-## Walks toward the player and picks an attack by distance. While winding up it turns
-## to follow you; at the commit frame it stops, so a late roll to the side works.
-## Hitboxes ride the bones (fists, forearm) and switch on for each attack's active
-## frames; hurtboxes cover the torso, head, arms and legs.
+## AI: walks you down and picks an attack every 0.2 s from those that fit the distance and
+## the angle to you, weighted by what you're doing:
+##   - standing beside or behind it invites a stomp
+##   - rolling a lot invites the delayed slam
+##   - drinking from your flask invites a punish
+##   - keeping your distance invites the charge
+## Moves have cooldowns and rarely repeat three times. Some chain straight into a follow-up.
+## It backs off a step when you crowd its front. While winding up it turns to follow you; at
+## the commit frame it stops, so a late roll to the side works.
 ##
-## Frame numbers are at 30 fps, matching the Blender actions in assets/golem/source.
+## Phase two at half health: it roars (a shove that clears you off it), its core burns
+## hotter, it moves and swings faster, chains more often, and adds the Core Burst.
+##
+## Hitboxes ride the bones (fists, forearms, chest) or the golem itself (shockwaves) and
+## switch on for each attack's live frames. Frame numbers are at 30 fps, matching the
+## Blender actions in assets/golem/source.
 
 signal health_changed(value: float, max_value: float)
 signal poise_broken
+signal phase_changed(phase: int)
 signal awakened
 signal died
 
@@ -27,6 +38,21 @@ const FPS := 30.0
 @export var gravity := 24.0
 ## Off: the golem stands still unless told to attack (used by the tests).
 @export var ai_enabled := true
+## Seconds between attack decisions.
+@export var think_interval := 0.2
+## Pause after an attack before the next decision (seconds, randomised between).
+@export var recover_time := Vector2(0.6, 1.3)
+## Closer than this in front of it, it backs off a step.
+@export var personal_space := 1.7
+
+@export_group("Phase two")
+## Fraction of health where phase two starts.
+@export var phase_two_at := 0.5
+## Animation speed and walking speed in phase two.
+@export var phase_two_speed := 1.15
+@export var phase_two_walk := 1.35
+## Recovery between attacks is this much shorter.
+@export var phase_two_recover := 0.6
 
 @export_group("Poise")
 ## Hidden meter; each hit takes its hitbox's poise_damage. At zero the golem kneels.
@@ -39,18 +65,65 @@ const FPS := 30.0
 ## Where the player stands for the critical hit: this far in front of the golem.
 @export var crit_distance := 2.1
 
-## range: distances it starts the attack from. track_until: the frame it stops turning
-## toward you. windows: frames each hitbox is live. impact: frame for shake and dust.
+## Attacks.
+##   anim: the animation. range: distances (m) it starts the attack from. angle: how far off
+##   its nose you can be (degrees). weight: base chance. cooldown: seconds before it can be
+##   picked again. phase: first phase it's used in. track_until / track_rate: the frame it
+##   stops turning toward you, and how fast it turns until then. windows: frames each
+##   hitbox is live. impact: frame and kind of the big moment (shake, dust, sound).
+##   whoosh: frame for the swing sound.
+## Optional: hold [frame, seconds] freezes the windup (the delayed slam); move [from, to,
+##   speed] drives it forward (the charge); chain {next, chance [phase 1, phase 2]} goes
+##   straight into another attack; steps: frames with a footfall.
 var attacks := {
 	&"Slam": {
-		"range": Vector2(0.0, 5.2), "track_until": 30, "track_rate": 2.4, "weight": 1.0,
+		"anim": &"Slam", "range": Vector2(0.0, 5.2), "angle": 40.0, "weight": 1.0, "cooldown": 1.5, "phase": 1,
+		"track_until": 30, "track_rate": 2.4,
 		"windows": {&"fist_l": Vector2(44, 50), &"fist_r": Vector2(44, 50), &"shockwave": Vector2(46, 50)},
-		"impact": 46, "whoosh": 41,
+		"impact": 46, "impact_kind": &"slam", "whoosh": 41,
+	},
+	&"DelayedSlam": {
+		"anim": &"Slam", "range": Vector2(0.0, 5.2), "angle": 40.0, "weight": 0.45, "cooldown": 6.0, "phase": 1,
+		"track_until": 36, "track_rate": 2.0, "hold": Vector2(36, 0.8),
+		"windows": {&"fist_l": Vector2(44, 50), &"fist_r": Vector2(44, 50), &"shockwave": Vector2(46, 50)},
+		"impact": 46, "impact_kind": &"slam", "whoosh": 41,
 	},
 	&"Sweep": {
-		"range": Vector2(0.0, 4.2), "track_until": 26, "track_rate": 2.6, "weight": 1.0,
+		"anim": &"Sweep", "range": Vector2(0.0, 4.2), "angle": 45.0, "weight": 1.0, "cooldown": 1.5, "phase": 1,
+		"track_until": 26, "track_rate": 2.6,
 		"windows": {&"hand_r": Vector2(33, 44), &"forearm_r": Vector2(33, 44)},
-		"impact": -1, "whoosh": 33,
+		"impact": -1, "whoosh": 33, "chain": {"next": &"SweepBack", "chance": [0.3, 0.65]},
+	},
+	&"SweepBack": {
+		"anim": &"SweepBack", "range": Vector2(0.0, 4.2), "angle": 45.0, "weight": 0.5, "cooldown": 3.0, "phase": 1,
+		"track_until": 26, "track_rate": 2.6,
+		"windows": {&"hand_l": Vector2(33, 44), &"forearm_l": Vector2(33, 44)},
+		"impact": -1, "whoosh": 33, "chain": {"next": &"Slam", "chance": [0.0, 0.4]},
+	},
+	&"Stomp": {
+		"anim": &"Stomp", "range": Vector2(0.0, 3.6), "angle": 180.0, "weight": 0.25, "cooldown": 4.0, "phase": 1,
+		"track_until": 8, "track_rate": 1.5,
+		"windows": {&"stomp": Vector2(22, 26)},
+		"impact": 22, "impact_kind": &"stomp", "whoosh": -1,
+	},
+	&"Charge": {
+		"anim": &"Charge", "range": Vector2(6.5, 17.0), "angle": 25.0, "weight": 1.0, "cooldown": 7.0, "phase": 1,
+		"track_until": 18, "track_rate": 3.0, "move": Vector3(20, 50, 12.0),
+		"windows": {&"charge": Vector2(20, 46)},
+		"impact": -1, "whoosh": 18, "steps": [20, 26, 32, 38, 44],
+	},
+	&"Burst": {
+		"anim": &"Burst", "range": Vector2(0.0, 5.0), "angle": 180.0, "weight": 0.6, "cooldown": 10.0, "phase": 2,
+		"track_until": 20, "track_rate": 1.5,
+		"windows": {&"burst": Vector2(42, 46)},
+		"impact": 42, "impact_kind": &"burst", "whoosh": -1, "glow_until": 42,
+	},
+	# the phase-two transition; never picked by the AI
+	&"Roar": {
+		"anim": &"Roar", "range": Vector2(0.0, 0.0), "angle": 0.0, "weight": 0.0, "cooldown": 0.0, "phase": 2,
+		"track_until": 0, "track_rate": 0.0,
+		"windows": {&"roar": Vector2(30, 34)},
+		"impact": 30, "impact_kind": &"roar", "whoosh": -1,
 	},
 }
 
@@ -61,6 +134,12 @@ var hitbox_defs := {
 	&"shockwave": {"bone": "", "offset": Vector3(0, 0.4, -2.6), "radius": 2.0, "damage": 24.0, "stagger": 1, "knockback": 6.0},
 	&"hand_r": {"bone": "hand.R", "offset": Vector3(0, 0.25, 0), "radius": 0.7, "damage": 34.0, "stagger": 1, "knockback": 8.0},
 	&"forearm_r": {"bone": "forearm.R", "offset": Vector3(0, 0.45, 0), "radius": 0.55, "damage": 34.0, "stagger": 1, "knockback": 8.0},
+	&"hand_l": {"bone": "hand.L", "offset": Vector3(0, 0.25, 0), "radius": 0.7, "damage": 34.0, "stagger": 1, "knockback": 8.0},
+	&"forearm_l": {"bone": "forearm.L", "offset": Vector3(0, 0.45, 0), "radius": 0.55, "damage": 34.0, "stagger": 1, "knockback": 8.0},
+	&"stomp": {"bone": "", "offset": Vector3(0, 0.4, -0.3), "radius": 3.4, "damage": 30.0, "stagger": 2, "knockback": 9.0},
+	&"charge": {"bone": "chest", "offset": Vector3(0, 0.1, 0), "radius": 1.35, "damage": 38.0, "stagger": 2, "knockback": 12.0},
+	&"burst": {"bone": "", "offset": Vector3(0, 1.0, 0), "radius": 4.6, "damage": 44.0, "stagger": 2, "knockback": 12.0},
+	&"roar": {"bone": "", "offset": Vector3(0, 1.0, 0), "radius": 4.2, "damage": 4.0, "stagger": 2, "knockback": 11.0},
 }
 
 ## Sphere when "height" is 0, capsule otherwise (along the bone).
@@ -80,17 +159,31 @@ var state := State.DORMANT
 var state_time := 0.0
 var health: float
 var poise: float
+var phase := 1
 var hitboxes := {}
 var hurtboxes: Array[Hurtbox] = []
+## Tests: when 0..1, overrides every chain's chance.
+var force_chain := -1.0
 
 var _current := &""
 var _attack_token := 0
 var _impact_done := false
 var _whooshed := false
+var _hold_left := -1.0
+var _hold_done := false
+var _steps_done := 0
 var _last_step_half := -1
 var _recover_for := 1.0
 var _last_attack := &""
 var _repeats := 0
+var _cooldowns := {}
+var _think_left := 0.0
+var _clock := 0.0
+var _rolls: Array[float] = []
+var _last_player_state := -1
+var _behind_time := 0.0
+var _backing_left := 0.0
+var _phase_pending := false
 var _last_hit_token := -1
 var _lock_marker: Marker3D
 var _flash_mat: StandardMaterial3D
@@ -98,6 +191,9 @@ var _flash_tween: Tween
 var _poise_wait := 0.0
 var _crit_taken := false
 var _in_critical := false
+var _glow_mats: Array[BaseMaterial3D] = []
+var _glow_base := 1.0
+var _core_light: OmniLight3D
 
 @onready var model: Node3D = $Model
 @onready var skeleton: Skeleton3D = $Model.find_children("*", "Skeleton3D", true, false)[0]
@@ -113,6 +209,7 @@ func _ready() -> void:
 	anim.play(&"Idle")
 	ModelUtil.use_vertex_colours(model)
 	_build_boxes()
+	_find_glow()
 	_flash_mat = StandardMaterial3D.new()
 	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -164,6 +261,14 @@ func _build_boxes() -> void:
 	_lock_marker.position = Vector3(0, 0.35, 0)
 	attach.call("chest").add_child(_lock_marker)
 
+	_core_light = OmniLight3D.new()
+	_core_light.name = "CoreLight"
+	_core_light.light_color = Color(1.0, 0.5, 0.15)
+	_core_light.light_energy = 0.8
+	_core_light.omni_range = 5.0
+	_core_light.position = Vector3(0, 0.4, 0.7)  # in front of the chest (bone space faces the other way)
+	attach.call("chest").add_child(_core_light)
+
 
 func _shape(radius: float, height: float) -> CollisionShape3D:
 	var cs := CollisionShape3D.new()
@@ -179,10 +284,39 @@ func _shape(radius: float, height: float) -> CollisionShape3D:
 	return cs
 
 
+## The core, eyes and joint orbs share an emissive material; phase two turns it up.
+func _find_glow() -> void:
+	for i in mesh.mesh.get_surface_count():
+		var m := mesh.get_active_material(i)
+		if m is BaseMaterial3D and m.emission_enabled:
+			_glow_mats.append(m)
+			_glow_base = m.emission_energy_multiplier
+	_set_glow(1.0)
+
+
+func _set_glow(mult: float) -> void:
+	for m in _glow_mats:
+		m.emission_energy_multiplier = _glow_base * mult
+		m.emission = Color(1.0, 0.42, 0.06).lerp(Color(1.0, 0.18, 0.04), clampf((mult - 1.0) / 2.0, 0.0, 1.0))
+	if _core_light:
+		_core_light.light_energy = 0.8 * mult
+
+
+func glow_level() -> float:
+	return _glow_mats[0].emission_energy_multiplier / _glow_base if not _glow_mats.is_empty() else 1.0
+
+
 # ------------------------------------------------------------------ AI
 
 func _physics_process(delta: float) -> void:
 	state_time += delta
+	_clock += delta
+	for k in _cooldowns:
+		_cooldowns[k] = maxf(_cooldowns[k] - delta, 0.0)
+	_watch_player(delta)
+	if _phase_pending and state in [State.CHASE, State.RECOVER]:
+		_enter_phase_two()
+
 	match state:
 		State.DORMANT:
 			_stop()
@@ -194,20 +328,20 @@ func _physics_process(delta: float) -> void:
 			_attack(delta)
 		State.STAGGERED:
 			_stop()
+			anim.speed_scale = 1.0
 			if not _in_critical and (anim.current_animation != &"Stagger"):
 				_recover_for = 0.4
 				_enter(State.RECOVER)
 		State.RECOVER:
-			_stop()
-			_turn_toward(_to_player(), turn_rate * 0.6, delta)
-			if state_time >= _recover_for:
-				_enter(State.CHASE)
+			_recover(delta)
 		State.DEAD:
 			_stop()
 	if state != State.STAGGERED and state != State.DEAD:
 		_poise_wait -= delta
 		if _poise_wait <= 0.0:
 			poise = minf(poise + poise_regen * delta, max_poise)
+	if phase == 2 and state != State.ATTACK and state != State.DEAD:
+		_set_glow(2.2 + 0.4 * sin(_clock * 3.0))  # the core throbs in phase two
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	move_and_slide()
@@ -224,6 +358,31 @@ func _awaken() -> void:
 	awakened.emit()
 
 
+## Keep track of what the player is doing: rolls in the last few seconds, and how long
+## they've been at its side or back.
+func _watch_player(delta: float) -> void:
+	if player == null:
+		return
+	if player.state == Player.State.ROLL and _last_player_state != Player.State.ROLL:
+		_rolls.append(_clock)
+	_last_player_state = player.state
+	while not _rolls.is_empty() and _clock - _rolls[0] > 3.0:
+		_rolls.pop_front()
+	var to := _to_player()
+	if to.length() < 4.0 and _angle_to(to) > deg_to_rad(70.0):
+		_behind_time += delta
+	else:
+		_behind_time = 0.0
+
+
+func recent_rolls() -> int:
+	return _rolls.size()
+
+
+func _speed() -> float:
+	return phase_two_speed if phase == 2 else 1.0
+
+
 func _chase(delta: float) -> void:
 	if not ai_enabled or player == null or not player.is_alive():
 		_stop()
@@ -231,64 +390,138 @@ func _chase(delta: float) -> void:
 		return
 	var to := _to_player()
 	var dist := to.length()
-	_turn_toward(to, turn_rate, delta)
 	var angle := _angle_to(to)
-	var pick := _choose_attack(dist, angle)
-	if pick != &"":
-		start_attack(pick)
-		return
+	# turn faster when you're behind it, and in phase two
+	_turn_toward(to, turn_rate * (1.6 if angle > deg_to_rad(90.0) else 1.0) * _speed(), delta)
+
+	_think_left -= delta
+	if _think_left <= 0.0:
+		_think_left = think_interval
+		var pick := choose_attack(dist, angle)
+		if pick != &"":
+			start_attack(pick)
+			return
+
+	var fwd := _forward()
 	if dist > 2.6 and angle < deg_to_rad(70.0):
-		var fwd := _forward()
-		var pace := walk_speed * clampf(1.0 - angle / deg_to_rad(70.0), 0.3, 1.0)
+		var pace := walk_speed * (phase_two_walk if phase == 2 else 1.0) * clampf(1.0 - angle / deg_to_rad(70.0), 0.3, 1.0)
 		velocity.x = fwd.x * pace
 		velocity.z = fwd.z * pace
 		_play(&"Walk")
+		anim.speed_scale = phase_two_walk if phase == 2 else 1.0
 		_footsteps()
+	elif _wants_space(dist, angle, delta):
+		_back_off()
 	else:
 		_stop()
 		_play(&"Walk" if angle > 0.35 else &"Idle")
+		anim.speed_scale = 1.0
 
 
-func _choose_attack(dist: float, angle: float) -> StringName:
-	if angle > deg_to_rad(40.0):
-		return &""
+## Crowded in front: start backing off, and keep going until there's room (or 1.2 s pass).
+func _wants_space(dist: float, angle: float, delta: float) -> bool:
+	if not ai_enabled or player == null or angle > deg_to_rad(60.0):
+		_backing_left = 0.0
+		return false
+	if dist < personal_space and _backing_left <= 0.0:
+		_backing_left = 1.2
+	_backing_left -= delta
+	if dist > personal_space + 0.8:
+		_backing_left = 0.0
+	return _backing_left > 0.0
+
+
+## A step back when you're right in its face, walking backwards.
+func _back_off() -> void:
+	var fwd := _forward()
+	velocity.x = -fwd.x * 1.2
+	velocity.z = -fwd.z * 1.2
+	if anim.current_animation != &"Walk" or anim.get_playing_speed() > 0.0:
+		anim.play_backwards(&"Walk", 0.25)
+	anim.speed_scale = 0.7
+	_footsteps()
+
+
+func _recover(delta: float) -> void:
+	anim.speed_scale = 1.0
+	var to := _to_player()
+	_turn_toward(to, turn_rate * 0.6 * _speed(), delta)
+	if _wants_space(to.length(), _angle_to(to), delta):
+		_back_off()
+	else:
+		_stop()
+		_play(&"Idle")
+	if state_time >= _recover_for:
+		_enter(State.CHASE)
+
+
+## Pick an attack for the player at this distance and angle (radians), or none.
+func choose_attack(dist: float, angle: float) -> StringName:
+	var ang := rad_to_deg(angle)
 	var options: Array[StringName] = []
 	var weights: Array[float] = []
 	var total := 0.0
 	for key in attacks:
 		var a: Dictionary = attacks[key]
-		if dist < a.range.x or dist > a.range.y:
+		if a.weight <= 0.0 or phase < a.phase or _cooldowns.get(key, 0.0) > 0.0:
+			continue
+		if dist < a.range.x or dist > a.range.y or ang > a.angle:
 			continue
 		var w: float = a.weight
 		if key == _last_attack and _repeats >= 1:
 			w *= 0.25  # rarely the same move three times running
+		if key == &"Stomp" and _behind_time > 0.6:
+			w *= 10.0  # don't hide at its heels
+		if key == &"DelayedSlam" and recent_rolls() >= 2:
+			w *= 4.0  # catch panic rolls
+		if player and player.state == Player.State.DRINK and key in [&"Charge", &"Sweep", &"Slam"]:
+			w *= 3.0  # punish healing
+		if key == &"Burst" and dist < 3.5:
+			w *= 2.0
 		options.append(key)
 		weights.append(w)
 		total += w
 	if options.is_empty():
 		return &""
-	var roll := randf() * total
+	if dist > 5.2:
+		# out of reach of everything but the charge: sometimes just keep walking
+		options.append(&"")
+		weights.append(1.5)
+		total += 1.5
+	var r := randf() * total
 	for i in options.size():
-		roll -= weights[i]
-		if roll <= 0.0:
+		r -= weights[i]
+		if r <= 0.0:
 			return options[i]
 	return options[-1]
 
 
 ## Start an attack now (also used by the tests).
 func start_attack(attack_name: StringName) -> void:
+	var a: Dictionary = attacks[attack_name]
 	_repeats = _repeats + 1 if attack_name == _last_attack else 0
 	_last_attack = attack_name
 	_current = attack_name
+	_cooldowns[attack_name] = a.cooldown
 	_attack_token += 1
 	for hb in hitboxes.values():
 		hb.token = _attack_token
 		hb.active = false
 	_impact_done = false
 	_whooshed = false
-	Sfx.play(&"golem_grind", self, -3.0)
-	anim.play(attack_name, 0.15)
+	_hold_left = -1.0
+	_hold_done = false
+	_steps_done = 0
+	match attack_name:
+		&"Roar":
+			Sfx.play(&"golem_roar", self, 5.0, 0.0)
+		&"Charge":
+			Sfx.play(&"golem_roar", self, -4.0, 0.1)
+		_:
+			Sfx.play(&"golem_grind", self, -3.0)
+	anim.play(a.anim, 0.15)
 	anim.seek(0.0, true)
+	anim.speed_scale = _speed()
 	_stop()
 	_enter(State.ATTACK)
 
@@ -297,36 +530,100 @@ func _attack(delta: float) -> void:
 	_stop()
 	var a: Dictionary = attacks[_current]
 	var frame := anim.current_animation_position * FPS
-	if frame < a.track_until and player:
-		_turn_toward(_to_player(), a.track_rate, delta)
+
+	# the delayed slam freezes at the top of its windup
+	var holding := false
+	if a.has("hold") and not _hold_done and frame >= a.hold.x:
+		if _hold_left < 0.0:
+			_hold_left = a.hold.y
+		_hold_left -= delta
+		holding = _hold_left > 0.0
+		if not holding:
+			_hold_done = true
+	anim.speed_scale = 0.0 if holding else _speed()
+
+	if (frame < a.track_until or holding) and player:
+		_turn_toward(_to_player(), a.track_rate * _speed(), delta)
 	for key in hitboxes:
 		var w: Vector2 = a.windows.get(key, Vector2(-1, -1))
 		hitboxes[key].active = frame >= w.x and frame < w.y
-	if not _whooshed and frame >= a.whoosh:
+
+	if a.has("move"):
+		var m: Vector3 = a.move
+		if frame >= m.x and frame < m.y:
+			# ease in and out of the run
+			var u := (frame - m.x) / (m.y - m.x)
+			var pace := m.z * _speed() * clampf(minf(u * 5.0, (1.0 - u) * 3.0), 0.0, 1.0)
+			var fwd := _forward()
+			velocity.x = fwd.x * pace
+			velocity.z = fwd.z * pace
+	if a.has("steps") and _steps_done < a.steps.size() and frame >= a.steps[_steps_done]:
+		_steps_done += 1
+		Sfx.play(&"golem_step", self, 0.0, 0.08)
+		Game.shake(0.12)
+	if a.has("glow_until"):
+		# the core swells before the burst
+		_set_glow(lerpf(2.2, 6.0, clampf(frame / a.glow_until, 0.0, 1.0)) if frame < a.glow_until + 4 else 2.2)
+
+	if a.whoosh >= 0 and not _whooshed and frame >= a.whoosh:
 		_whooshed = true
 		Sfx.play(&"golem_sweep", self, 0.0, 0.05)
 	if a.impact >= 0 and not _impact_done and frame >= a.impact:
 		_impact_done = true
-		_on_impact()
-	var length := anim.get_animation(_current).length * FPS
-	if anim.current_animation != _current or frame >= length - 0.5:
+		_on_impact(a.get("impact_kind", &"slam"))
+
+	var length := anim.get_animation(a.anim).length * FPS
+	if not holding and (anim.current_animation != a.anim or frame >= length - 0.5):
 		for hb in hitboxes.values():
 			hb.active = false
-		_recover_for = randf_range(0.6, 1.3)
+		if _try_chain(a):
+			return
+		var r := randf_range(recover_time.x, recover_time.y)
+		_recover_for = r * (phase_two_recover if phase == 2 else 1.0)
 		_play(&"Idle")
 		_enter(State.RECOVER)
 
 
-func _on_impact() -> void:
-	var at: Vector3 = hitboxes[&"shockwave"].global_position
-	at.y = 0.05
-	var dist := player.global_position.distance_to(at) if player else 10.0
-	Game.shake(clampf(0.9 - dist * 0.07, 0.15, 0.9))
-	Sfx.play(&"slam_impact", at, 3.0, 0.03)
-	_dust(at)
+## Go straight into the attack's follow-up, if it has one and the dice and distance allow.
+func _try_chain(a: Dictionary) -> bool:
+	if not a.has("chain") or not ai_enabled or player == null or not player.is_alive() or _phase_pending:
+		return false
+	var next: StringName = a.chain.next
+	var chance: float = a.chain.chance[phase - 1] if force_chain < 0.0 else force_chain
+	var b: Dictionary = attacks[next]
+	var to := _to_player()
+	if randf() >= chance or to.length() > b.range.y + 0.5 or phase < b.phase:
+		return false
+	start_attack(next)
+	return true
 
 
-func _dust(at: Vector3) -> void:
+func _on_impact(kind: StringName) -> void:
+	var dist := player.global_position.distance_to(global_position) if player else 10.0
+	match kind:
+		&"slam":
+			var at: Vector3 = hitboxes[&"shockwave"].global_position
+			at.y = 0.05
+			Game.shake(clampf(0.9 - player.global_position.distance_to(at) * 0.07, 0.15, 0.9) if player else 0.5)
+			Sfx.play(&"slam_impact", at, 3.0, 0.03)
+			_dust(at, 1.4)
+		&"stomp":
+			var at := global_position + _forward() * 0.6
+			Game.shake(clampf(0.8 - dist * 0.06, 0.15, 0.8))
+			Sfx.play(&"slam_impact", at, 0.0, 0.08)
+			_dust(at, 2.6)
+		&"burst":
+			Game.shake(1.0)
+			Sfx.play(&"poise_break", self, 4.0, 0.0)
+			Sfx.play(&"slam_impact", self, 4.0, 0.0)
+			Fx.burst(get_parent(), get_lock_point(), &"crit", Vector3.UP)
+			_dust(global_position, 4.0)
+		&"roar":
+			Game.shake(0.8)
+			_dust(global_position, 3.0)
+
+
+func _dust(at: Vector3, radius: float) -> void:
 	var p := CPUParticles3D.new()
 	var m := BoxMesh.new()
 	m.size = Vector3.ONE * 0.12
@@ -334,12 +631,12 @@ func _dust(at: Vector3) -> void:
 	mat.albedo_color = Color(0.36, 0.33, 0.29)
 	m.material = mat
 	p.mesh = m
-	p.amount = 60
+	p.amount = int(40 + radius * 15)
 	p.one_shot = true
 	p.explosiveness = 0.95
 	p.lifetime = 1.1
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 1.4
+	p.emission_sphere_radius = radius
 	p.direction = Vector3.UP
 	p.spread = 70.0
 	p.initial_velocity_min = 2.0
@@ -351,6 +648,35 @@ func _dust(at: Vector3) -> void:
 	p.global_position = at
 	p.emitting = true
 	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+
+
+# ------------------------------------------------------------------ phase two
+
+func _check_phase() -> void:
+	if phase == 1 and health > 0.0 and health <= max_health * phase_two_at:
+		_phase_pending = true
+
+
+func _enter_phase_two() -> void:
+	_phase_pending = false
+	phase = 2
+	poise = max_poise
+	_set_glow(2.2)
+	phase_changed.emit(2)
+	start_attack(&"Roar")
+
+
+## Back to phase one, full health (the tests use this between checks).
+func reset_fight() -> void:
+	phase = 1
+	_phase_pending = false
+	_cooldowns.clear()
+	_rolls.clear()
+	_behind_time = 0.0
+	health = max_health
+	poise = max_poise
+	_set_glow(1.0)
+	anim.speed_scale = 1.0
 
 
 # ------------------------------------------------------------------ getting hit
@@ -372,7 +698,9 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	if health <= 0.0:
 		_die()
 		return true
-	if state != State.STAGGERED:
+	_check_phase()
+	# no stagger during the roar, and no stagger while already down
+	if state != State.STAGGERED and _current != &"Roar":
 		poise -= hitbox.poise_damage * hurt.damage_multiplier
 		_poise_wait = poise_regen_delay
 		if poise <= 0.0:
@@ -387,8 +715,10 @@ func _break_poise() -> void:
 	poise = max_poise
 	_crit_taken = false
 	_in_critical = false
+	_current = &""
 	anim.play(&"Stagger", 0.1)
 	anim.seek(0.0, true)
+	anim.speed_scale = 1.0
 	Sfx.play(&"poise_break", self, 2.0)
 	_enter(State.STAGGERED)
 	Game.shake(0.5)
@@ -420,8 +750,11 @@ func receive_critical(damage: float) -> void:
 	health = maxf(health - damage, 0.0)
 	health_changed.emit(health, max_health)
 	_flash()
+	Sfx.play(&"hit_stone_heavy", self)
 	if health <= 0.0:
 		_die()
+	else:
+		_check_phase()
 
 
 ## The critical hit is finished: get up.
@@ -449,6 +782,8 @@ func _die() -> void:
 	remove_from_group("lock_target")
 	Sfx.play(&"golem_death", self, 3.0, 0.0)
 	anim.pause()
+	var fade := create_tween()
+	fade.tween_method(_set_glow, glow_level(), 0.0, 2.5)
 	var t := create_tween().set_parallel()
 	t.tween_property(model, "rotation:x", deg_to_rad(-22.0), 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.tween_property(model, "position:y", -1.6, 3.0).set_delay(0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -510,5 +845,5 @@ func _footsteps() -> void:
 
 
 func _play(anim_name: StringName) -> void:
-	if anim.current_animation != anim_name:
+	if anim.current_animation != anim_name or anim.get_playing_speed() < 0.0:
 		anim.play(anim_name, 0.25)

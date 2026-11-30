@@ -9,7 +9,7 @@ design numbers and the layout; this file covers how to work on it.
 
 - Work so far has been committed and pushed straight to `main`. There's no CI yet.
 - Run the combat test before every push. It must end `RESULT: 0 failure(s)`:
-  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 2 minutes, 60+ checks).
+  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 3 minutes, 80+ checks).
 - When a change alters a design number, a control or how something works, update README.md in the same
   commit. Add a check to `tests/combat_test.gd` for each new mechanic.
 - Commit generated outputs (`*.glb`, `assets/sfx/*.wav`) together with the script change that made them.
@@ -49,6 +49,11 @@ Nothing is preinstalled. Get them like this:
   are `(0, centre, 0)`.
 - **Fast swings:** a fast weapon can move more than its own size in one physics frame. `Hitbox` checks
   the positions in between (shape queries). Keep hitboxes on `Hitbox`, don't use raw `Area3D`s.
+- **Golem attacks are data:** the `attacks` table in `golem.gd` holds each move's range, angle, weight,
+  cooldown, phase, frame windows, holds, movement and chains, and `choose_attack()` adds the
+  situational weights. A new move needs an action in `build_golem.py`, an entry there, and any new
+  hitboxes in `hitbox_defs`. Phase two scales animation speed, so read frames from
+  `anim.current_animation_position`, never from elapsed time.
 - **One hit per attack:** set `hitbox.token` once per attack on every hitbox it uses, so a fist and a
   shockwave can't both land.
 - **Rigid skinning:** every mesh part is weighted 1.0 to one bone. There's no weight painting. Gaps at

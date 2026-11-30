@@ -98,13 +98,36 @@ Taking another hit replaces whatever orange was left with the new loss.
 
 ### The Colossus (1300 HP)
 
-| Attack | Range | Tells | Live frames (30 fps) | Damage |
+| Attack | When | Tells | Live frames (30 fps) | Damage |
 |---|---|---|---|---|
-| Slam | up to 5.2 m | Long overhead windup. It stops turning at frame 30 | Fists 44–50, shockwave 46–50 | 42 (knockdown) / 24 |
-| Sweep | up to 4.2 m | Torso coils to its right. It stops turning at frame 26 | Right hand and forearm 33–44 | 34 |
+| Slam | up to 5.2 m, in front | Long overhead windup. It stops turning at frame 30 | Fists 44–50, shockwave 46–50 | 42 (knockdown) / 24 |
+| Delayed slam | the same, more often when you've been rolling a lot | The slam's windup freezes at the top for 0.8 s, still tracking you | Same as the slam | Same |
+| Sweep | up to 4.2 m, in front | Torso coils to its right. It stops turning at frame 26 | Right hand and forearm 33–44 | 34 |
+| Backhand | follows a sweep (30% of the time, 65% in phase two) | The left arm coils the other way | Left hand and forearm 33–44 | 34 |
+| Stomp | within 3.6 m, any side; almost certain if you linger at its side or back | Lifts its right foot high | A 3.4 m shockwave all round, 22–26 | 30 (knockdown) |
+| Charge | 6.5–17 m, in front | Drops its shoulder and roars | Its body, 20–46, running about 9 m in a straight line | 38 (knockdown) |
+| Core Burst (phase two) | within 5 m, any side | Hunches over its core, which swells and glows for 1.4 s | A 4.6 m explosion all round, 42–46 | 44 (knockdown) |
 
-After the slam it stays bent over for about 0.7 s, which is the window to punish it. It doesn't flinch
-from single hits, but it has a hidden **poise** meter of 120, and each hit takes the move's poise damage.
+After the slam it stays bent over for about 0.7 s, which is the window to punish it.
+
+**How it thinks:**
+- Every 0.2 s it picks from the attacks that fit your distance and angle. Each attack has a cooldown, and
+  it rarely uses the same one three times running.
+- It reads what you're doing:
+  - **Lingering at its side or back** brings the stomp.
+  - **Rolling a lot** brings the delayed slam.
+  - **Drinking from the flask** makes it much likelier to punish.
+  - **Staying out of reach** brings a charge, or it walks you down.
+- **Crowding its front** makes it back off a step. It turns faster when you're behind it.
+
+**Phase two** starts at half health. It roars (a shockwave that knocks you down and clears you off it),
+and its core and joints burn hotter and throb. From then on it:
+- swings 15% faster and walks 35% faster;
+- recovers 40% faster between attacks;
+- chains the sweep into the backhand more often, and the backhand into a slam;
+- adds the Core Burst.
+
+After the slam it stays bent over for about 0.7 s, which is the window to punish it. It doesn't flinch from single hits, but it has a hidden **poise** meter of 120, and each hit takes the move's poise damage.
 The meter refills after 5 s without being hit. When it empties, the golem drops to one knee for about 4 s.
 Walk up to its front and press light attack between frames 16 and 100 of the kneel to drive your weapon
 into its core: a 280-damage **critical hit**, one per stagger. The head takes 1.25× damage.
@@ -161,11 +184,15 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 61 checks:
+The test runs 81 checks:
 - **Dodging:** well-timed and early rolls, the backstep.
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
   transform attacks, the whip out-reaching the cane, heavy and charged heavy damage.
 - **Rally:** gaining it, winning it back, draining, being replaced.
+- **Golem:** each of its moves landing where it should (the stomp behind it, the charge from 9 m, the delayed slam
+  catching a roll timed for the normal one, the burst all round), its choices (charging from range,
+  stomping loiterers, more delayed slams against rollers, no burst in phase one), combos, backing off, the
+  phase-two roar, and a 60-second free fight to check it keeps mixing its moves and never gets stuck.
 - **Polish:** every sound loads, the weapon trail, the whip's curl, strafing and walking backwards.
 - **Menus:** settings saving to disk, title → loadout → fight, and pause, back and resume.
 - **Everything else:** the flask, stamina rules, the golem's poise break and the critical hit, lock-on, one hit per attack,
@@ -174,6 +201,7 @@ The test runs 61 checks:
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.
 
+`res://tests/golem_shots.tscn -- <folder>` renders the golem's moves and phase two.
 `res://tests/shots.tscn -- <folder>` renders the menus, a weapon trail with hit sparks, the whip mid-lash,
 strafing, the critical hit and the pause menu. It needs a display, not `--headless` (see CLAUDE.md).
 
@@ -196,5 +224,4 @@ If you change an animation's timing, update its marks in `WeaponData.ANIM_MARKS`
 ## Not done yet
 
 - No music, no key rebinding, and no checkpoint or fog gate.
-- The golem has two attacks and one phase.
 - Strafing has no diagonal blend: it picks the closest of forward, back, left and right.

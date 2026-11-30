@@ -18,7 +18,7 @@ func _ready() -> void:
 	golem.ai_enabled = false
 	await _frames(5)
 
-	_check(golem.hurtboxes.size() == 9 and golem.hitboxes.size() == 5, "golem builds 9 hurtboxes and 5 hitboxes")
+	_check(golem.hurtboxes.size() == 9 and golem.hitboxes.size() == 11, "golem builds 9 hurtboxes and 11 hitboxes")
 	var missing := []
 	for a in ["Idle", "Run", "Roll", "Backstep", "Light1", "Light2", "Heavy", "Drink", "Hit", "Knockdown", "Death",
 			"Critical", "Thrust", "Lash", "Spin", "Transform", "TwoH_Idle", "TwoH_Run", "TwoH_Slash", "TwoH_Sweep", "TwoH_Heavy"]:
@@ -205,6 +205,142 @@ func _ready() -> void:
 	await _seconds(2.2)
 	_check(player.state == Player.State.DEAD and player.rally == 0.0, "enough damage kills the player")
 
+	# --- the golem's other moves
+	_check(golem._glow_mats.size() > 0, "the golem's core glow material is found")
+	await _reset(2.2, &"saw_cleaver", 0, true)
+	golem.start_attack(&"Stomp")
+	await _seconds(1.2)
+	_check(player.health < player.max_health, "the stomp hits a player behind it (hp %d)" % player.health)
+
+	await _reset(2.6)
+	golem.start_attack(&"SweepBack")
+	await _seconds(1.8)
+	_check(player.health < player.max_health, "the backhand hits (hp %d)" % player.health)
+
+	await _reset(9.0)
+	var golem_start := golem.global_position
+	golem.start_attack(&"Charge")
+	await _seconds(2.0)
+	_check(player.health < player.max_health and golem.global_position.distance_to(golem_start) > 4.0,
+		"the charge closes 9 m and hits (moved %.1f m, hp %d)" % [golem.global_position.distance_to(golem_start), player.health])
+
+	await _reset(2.8)
+	golem.start_attack(&"DelayedSlam")
+	await _seconds(44.0 / 30.0 - 0.06)
+	await _roll_forward()
+	await _seconds(2.4)
+	_check(player.health < player.max_health, "a roll timed for the normal slam is caught by the delayed one (hp %d)" % player.health)
+
+	await _reset(3.5, &"saw_cleaver", 0, true)
+	golem.start_attack(&"Burst")
+	var peak := 0.0
+	for i in 140:
+		await _frames(1)
+		peak = maxf(peak, golem.glow_level())
+	_check(player.health < player.max_health, "the core burst hits all round it (hp %d)" % player.health)
+	_check(peak > 4.0, "the core swells before the burst (glow x%.1f)" % peak)
+
+	# --- the golem's choices
+	await _reset(6.0)
+	var picks := {}
+	for i in 200:
+		var k := golem.choose_attack(10.0, 0.0)
+		picks[k] = picks.get(k, 0) + 1
+	_check(picks.has(&"Charge") and picks.has(&"") and not picks.has(&"Slam"), "from 10 m it charges or keeps walking %s" % str(picks))
+	golem._behind_time = 1.0
+	var stomp_only := true
+	for i in 50:
+		if golem.choose_attack(2.0, deg_to_rad(150.0)) != &"Stomp":
+			stomp_only = false
+	_check(stomp_only, "a player loitering behind it gets stomped")
+	golem._behind_time = 0.0
+	var base_delayed := 0
+	for i in 600:
+		golem._cooldowns.clear()
+		if golem.choose_attack(3.0, 0.0) == &"DelayedSlam":
+			base_delayed += 1
+	golem._rolls = [golem._clock, golem._clock, golem._clock]
+	var roll_delayed := 0
+	for i in 600:
+		golem._cooldowns.clear()
+		if golem.choose_attack(3.0, 0.0) == &"DelayedSlam":
+			roll_delayed += 1
+	golem._rolls.clear()
+	_check(roll_delayed > base_delayed * 2, "rolling a lot makes the delayed slam likelier (%d vs %d)" % [roll_delayed, base_delayed])
+	var burst_in_one := false
+	for i in 300:
+		golem._cooldowns.clear()
+		if golem.choose_attack(2.0, 0.0) == &"Burst":
+			burst_in_one = true
+	_check(not burst_in_one, "no core burst in phase one")
+
+	await _reset(2.6)
+	golem.ai_enabled = true
+	golem.force_chain = 1.0
+	golem.start_attack(&"Sweep")
+	await _seconds(2.5)
+	_check(golem._current == &"SweepBack" and golem.state == Golem.State.ATTACK, "the sweep can chain into the backhand (%s)" % golem._current)
+
+	await _reset(1.6)
+	var before_space := golem.global_position
+	golem.ai_enabled = true
+	golem._recover_for = 0.9
+	await _seconds(0.8)
+	var stepped := (golem.global_position - before_space).dot(-golem._forward())
+	_check(stepped > 0.2, "crowded, it steps back (%.2f m)" % stepped)
+
+	# --- phase two
+	await _reset(2.0, &"holy_sword")
+	golem.health = golem.max_health * 0.5 + 10.0
+	player.request(&"attack")
+	await _seconds(0.6)
+	_check(golem.phase == 2 and golem._current == &"Roar", "at half health it roars into phase two")
+	_check(golem.glow_level() > 1.5, "its core burns hotter (x%.1f)" % golem.glow_level())
+	await _seconds(1.4)
+	_check(player.global_position.distance_to(golem.global_position) > 3.0, "the roar shoves the player away (%.1f m)" % player.global_position.distance_to(golem.global_position))
+	var burst_in_two := false
+	for i in 300:
+		golem._cooldowns.clear()
+		if golem.choose_attack(2.0, 0.0) == &"Burst":
+			burst_in_two = true
+	_check(burst_in_two, "phase two adds the core burst")
+	await _seconds(1.5)
+	golem.start_attack(&"Sweep")
+	await _frames(2)
+	_check(is_equal_approx(golem.anim.speed_scale, golem.phase_two_speed), "phase two swings faster (x%.2f)" % golem.anim.speed_scale)
+
+	# --- a free fight: the golem's AI against a target that moves around (60 s, both phases)
+	await _reset(5.0)
+	golem.ai_enabled = true
+	golem._enter(Golem.State.CHASE)
+	player.max_health = 100000.0
+	player.health = 100000.0
+	var used := {}
+	var count := 0
+	var token := golem._attack_token
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for second in 60:
+		if second == 30:
+			golem.health = golem.max_health * 0.45
+			golem._check_phase()
+		if second % 2 == 0:
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(1.8, 10.0)
+			player._enter(Player.State.MOVE)
+			player.global_position = golem.global_position + Vector3(cos(a), 0, sin(a)) * r
+			player.reset_physics_interpolation()
+		for f in 60:
+			await _frames(1)
+			if golem._attack_token != token:
+				token = golem._attack_token
+				used[golem._current] = used.get(golem._current, 0) + 1
+				count += 1
+	golem.ai_enabled = false
+	player.max_health = 100.0
+	_check(count >= 15 and used.size() >= 6, "in a free fight it keeps attacking and mixes it up (%d attacks: %s)" % [count, str(used)])
+	_check(used.has(&"Roar") and used.has(&"Burst"), "the free fight reaches phase two and uses the burst")
+
 	# --- sound, effects and animation polish
 	var missing_sfx := []
 	for key in Sfx.SOUNDS:
@@ -302,17 +438,19 @@ func _reset_golem_only() -> void:
 	await _frames(10)
 
 
-func _reset(distance: float, weapon_id := &"saw_cleaver", form := 0) -> void:
+func _reset(distance: float, weapon_id := &"saw_cleaver", form := 0, behind := false) -> void:
 	golem.start_attack(&"Slam")  # cancel whatever it was doing
 	golem._enter(Golem.State.RECOVER)
 	golem._recover_for = 999.0
 	golem._in_critical = false
+	golem._current = &""
+	golem.ai_enabled = false
+	golem.force_chain = -1.0
 	for hb in golem.hitboxes.values():
 		hb.active = false
 	golem.anim.play(&"Idle", 0.0)
 	golem.rotation.y = PI
-	golem.health = golem.max_health
-	golem.poise = golem.max_poise
+	golem.reset_fight()
 	player.equip(weapon_id)
 	if form == 1:
 		player._set_form(1)
@@ -324,7 +462,7 @@ func _reset(distance: float, weapon_id := &"saw_cleaver", form := 0) -> void:
 	player._last_hit_token = -1
 	player._enter(Player.State.MOVE)
 	player.velocity = Vector3.ZERO
-	player.global_position = golem.global_position + golem._forward() * distance
+	player.global_position = golem.global_position + golem._forward() * distance * (-1.0 if behind else 1.0)
 	player.model.rotation.y = atan2(golem._forward().x, golem._forward().z)  # face the golem
 	player.camera_rig.yaw.rotation.y = player.model.rotation.y
 	player.reset_physics_interpolation()

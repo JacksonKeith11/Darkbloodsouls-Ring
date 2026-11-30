@@ -100,6 +100,7 @@ func _ready() -> void:
 	golem.health_changed.connect(boss_bar.set_values)
 	golem.awakened.connect(_on_boss_awake)
 	golem.died.connect(_on_boss_died)
+	golem.phase_changed.connect(_on_boss_phase)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -171,6 +172,12 @@ func _on_boss_awake() -> void:
 	boss_box.modulate.a = 0.0
 	create_tween().tween_property(boss_box, "modulate:a", 1.0, 0.8)
 	_layout()
+
+
+func _on_boss_phase(_phase: int) -> void:
+	boss_bar.fill = Color(0.85, 0.22, 0.04)
+	boss_bar.queue_redraw()
+	boss_label.add_theme_color_override("font_color", Color(1.0, 0.7, 0.45))
 
 
 func _on_player_died() -> void:

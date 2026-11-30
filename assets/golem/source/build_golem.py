@@ -412,6 +412,83 @@ make_action("Stagger", [
     (0, BASE), (6, stag_reel), (16, kneel, "BOUNCE", "EASE_OUT"), (40, kneel_breath), (64, kneel),
     (88, kneel_breath), (100, kneel), (114, rising), (126, BASE)])
 
+def flip(pose):
+    """Swap left and right: the same move with the other arm."""
+    out = {}
+    for k, v in pose.items():
+        r = v.get("rot", (0, 0, 0))
+        l = v.get("loc", (0, 0, 0))
+        if k.endswith(".L"):
+            k = k[:-2] + ".R"
+        elif k.endswith(".R"):
+            k = k[:-2] + ".L"
+        out[k] = {"rot": (r[0], -r[1], -r[2]), "loc": (-l[0], l[1], l[2])}
+    return out
+
+# --- backhand: the sweep mirrored, left arm swinging right to left. Same timings as Sweep,
+# so it chains straight off the end of one.
+make_action("SweepBack", [
+    (0, BASE), (24, flip(sweep_wind)), (32, flip(sweep_wind2), "CUBIC", "EASE_IN"),
+    (40, flip(sweep_hit)), (46, flip(sweep_follow)), (72, BASE)])
+
+# --- stomp: raises the right foot and stamps, a shockwave all round (impact f22, ~2 s)
+stomp_up = merge(BASE, mirror({"upper_arm.L": {"rot": (-30, -35, 0)}, "forearm.L": {"rot": (-40, 0, 0)}}), {
+    "hips": {"loc": (0.12, 0, 0.08)},
+    "spine": {"rot": (-4, 4, 0)}, "chest": {"rot": (-8, 6, 0)}, "head": {"rot": (-6, 0, 0)},
+    "thigh.R": {"rot": (-78, 4, 0)}, "shin.R": {"rot": (72, 0, 0)}, "foot.R": {"rot": (6, 0, 0)},
+    "thigh.L": {"rot": (-6, -4, 0)}, "shin.L": {"rot": (10, 0, 0)}, "foot.L": {"rot": (-4, 0, 0)},
+})
+stomp_down = merge(BASE, mirror({"upper_arm.L": {"rot": (-30, -20, 0)}, "forearm.L": {"rot": (-25, 0, 0)}}), {
+    "hips": {"loc": (0.06, 0, -0.28)},
+    "spine": {"rot": (12, 0, 0)}, "chest": {"rot": (20, 0, 0)}, "head": {"rot": (-24, 0, 0)},
+    "thigh.R": {"rot": (-30, 6, 0)}, "shin.R": {"rot": (36, 0, 0)}, "foot.R": {"rot": (-6, 0, 0)},
+    "thigh.L": {"rot": (-30, -6, 0)}, "shin.L": {"rot": (40, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},
+})
+make_action("Stomp", [(0, BASE), (16, stomp_up), (20, stomp_up, "EXPO", "EASE_IN"), (23, stomp_down),
+                      (34, stomp_down), (60, BASE)])
+
+# --- charge: drops a shoulder, runs (the game moves it, f20-46), skids to a stop (~2.3 s)
+lean = {"spine": {"rot": (24, 0, 0)}, "chest": {"rot": (28, 0, -10)}, "head": {"rot": (-34, 0, 8)},
+        "upper_arm.R": {"rot": (-40, 25, 0)}, "forearm.R": {"rot": (-50, 0, 0)},
+        "upper_arm.L": {"rot": (25, -15, 0)}, "forearm.L": {"rot": (-30, 0, 0)}}
+charge_crouch = merge(BASE, mirror({"thigh.L": {"rot": (-40, -4, 0)}, "shin.L": {"rot": (55, 0, 0)},
+                                    "foot.L": {"rot": (-15, 0, 0)}}), lean, {"hips": {"loc": (0, 0.1, -0.28)}})
+def charge_step(p):
+    q = merge(p, lean)
+    q["hips"] = {"loc": (p["hips"]["loc"][0], 0, p["hips"]["loc"][2] - 0.15), "rot": p["hips"].get("rot", (0, 0, 0))}
+    return q
+charge_skid = merge(BASE, mirror({"thigh.L": {"rot": (-45, -6, 0)}, "shin.L": {"rot": (60, 0, 0)},
+                                  "foot.L": {"rot": (-15, 0, 0)}}),
+                    {"hips": {"loc": (0, 0.2, -0.32)}, "spine": {"rot": (4, 0, 0)}, "chest": {"rot": (2, 0, 0)},
+                     "upper_arm.R": {"rot": (-30, 30, 0)}, "upper_arm.L": {"rot": (-30, -30, 0)}})
+make_action("Charge", [
+    (0, BASE), (16, charge_crouch), (20, charge_step(walk_contact("L"))), (26, charge_step(walk_pass("L"))),
+    (32, charge_step(walk_contact("R"))), (38, charge_step(walk_pass("R"))), (44, charge_step(walk_contact("L"))),
+    (50, charge_skid), (58, charge_skid), (70, BASE)])
+
+# --- core burst (phase two): gathers its arms over the glowing core, then throws them wide
+# and the core erupts all round it (release f42, ~2.7 s)
+gather = merge(BASE, mirror({
+    "hips": {"loc": (0, 0, -0.22)},
+    "spine": {"rot": (18, 0, 0)}, "chest": {"rot": (24, 0, 0)}, "head": {"rot": (-10, 0, 0)},
+    "upper_arm.L": {"rot": (-55, 0, -40)}, "forearm.L": {"rot": (-70, 0, 0)},
+    "thigh.L": {"rot": (-30, -6, 0)}, "shin.L": {"rot": (42, 0, 0)}, "foot.L": {"rot": (-12, 0, 0)},
+}))
+gather2 = merge(gather, {"chest": {"rot": (28, 0, 0)}, "hips": {"loc": (0, 0, -0.26)}})
+release = merge(BASE, mirror({
+    "hips": {"loc": (0, 0.05, 0.04)},
+    "spine": {"rot": (-10, 0, 0)}, "chest": {"rot": (-22, 0, 0)}, "head": {"rot": (-24, 0, 0)},
+    "upper_arm.L": {"rot": (-40, -85, 0)}, "forearm.L": {"rot": (-15, 0, 0)},
+    "thigh.L": {"rot": (-10, -8, 0)}, "shin.L": {"rot": (12, 0, 0)}, "foot.L": {"rot": (-2, 0, 0)},
+}))
+make_action("Burst", [(0, BASE), (24, gather), (38, gather2), (42, release, "EXPO", "EASE_OUT"), (56, release), (80, BASE)])
+
+# --- roar (phase transition, ~2.5 s): rears up, arms wide, shakes
+roar_up = merge(release, {"head": {"rot": (-34, 0, 0)}, "chest": {"rot": (-26, 0, 0)}})
+roar_shake = merge(roar_up, {"chest": {"rot": (-22, 3, 0)}, "head": {"rot": (-30, 0, 4)}})
+make_action("Roar", [(0, BASE), (12, merge(gather, {})), (30, roar_up, "BACK", "EASE_OUT"), (38, roar_shake), (46, roar_up),
+                     (54, roar_shake), (60, roar_up), (75, BASE)])
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export
