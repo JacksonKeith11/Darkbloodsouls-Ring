@@ -26,11 +26,18 @@ func _ready() -> void:
 	# light attack: left mouse, RB
 	_mouse("attack", MOUSE_BUTTON_LEFT)
 	_button("attack", JOY_BUTTON_RIGHT_SHOULDER)
+	# heavy attack: Shift + left mouse (read in player.gd), RT
+	_axis("heavy_attack", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	# block: right mouse, LB
+	_mouse("block", MOUSE_BUTTON_RIGHT)
+	_button("block", JOY_BUTTON_LEFT_SHOULDER)
+	# drink from the flask: R, X
+	_keys("use_item", [KEY_R])
+	_button("use_item", JOY_BUTTON_X)
 	# lock on: middle mouse or Q, right stick click
 	_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
 	_keys("lock_on", [KEY_Q])
 	_button("lock_on", JOY_BUTTON_RIGHT_STICK)
-	# switch lock target: mouse wheel, right stick flick is read from cam_left/right
 	# debug: show hit/hurtboxes
 	_keys("debug_boxes", [KEY_F1])
 	_button("debug_boxes", JOY_BUTTON_BACK)

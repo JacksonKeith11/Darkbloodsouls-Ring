@@ -2,84 +2,15 @@
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/hurtbox.gd" id="2_hurt"]
-[ext_resource type="Script" path="res://scripts/hitbox.gd" id="3_hit"]
+[ext_resource type="PackedScene" path="res://assets/knight/knight.glb" id="3_knight"]
 
 [sub_resource type="CapsuleShape3D" id="BodyShape"]
 radius = 0.35
 height = 1.8
 
 [sub_resource type="CapsuleShape3D" id="HurtShape"]
-radius = 0.38
+radius = 0.36
 height = 1.75
-
-[sub_resource type="BoxShape3D" id="SwordShape"]
-size = Vector3(0.2, 0.2, 1.1)
-
-[sub_resource type="StandardMaterial3D" id="Steel"]
-albedo_color = Color(0.62, 0.63, 0.66, 1)
-metallic = 0.35
-roughness = 0.5
-
-[sub_resource type="StandardMaterial3D" id="Cloth"]
-albedo_color = Color(0.36, 0.1, 0.08, 1)
-roughness = 0.9
-
-[sub_resource type="StandardMaterial3D" id="Dark"]
-albedo_color = Color(0.05, 0.05, 0.06, 1)
-roughness = 0.6
-
-[sub_resource type="StandardMaterial3D" id="Wood"]
-albedo_color = Color(0.3, 0.2, 0.12, 1)
-roughness = 0.85
-
-[sub_resource type="StandardMaterial3D" id="Blade"]
-albedo_color = Color(0.85, 0.87, 0.9, 1)
-metallic = 0.5
-roughness = 0.25
-
-[sub_resource type="CapsuleMesh" id="LegMesh"]
-material = SubResource("Cloth")
-radius = 0.12
-height = 0.86
-
-[sub_resource type="CapsuleMesh" id="TorsoMesh"]
-material = SubResource("Steel")
-radius = 0.28
-height = 0.95
-
-[sub_resource type="BoxMesh" id="TabardMesh"]
-material = SubResource("Cloth")
-size = Vector3(0.42, 0.62, 0.06)
-
-[sub_resource type="SphereMesh" id="PauldronMesh"]
-material = SubResource("Steel")
-radius = 0.16
-height = 0.3
-
-[sub_resource type="SphereMesh" id="HeadMesh"]
-material = SubResource("Steel")
-radius = 0.19
-height = 0.38
-
-[sub_resource type="BoxMesh" id="VisorMesh"]
-material = SubResource("Dark")
-size = Vector3(0.24, 0.045, 0.06)
-
-[sub_resource type="BoxMesh" id="CrestMesh"]
-material = SubResource("Cloth")
-size = Vector3(0.05, 0.12, 0.32)
-
-[sub_resource type="BoxMesh" id="ShieldMesh"]
-material = SubResource("Wood")
-size = Vector3(0.07, 0.62, 0.5)
-
-[sub_resource type="BoxMesh" id="BladeMesh"]
-material = SubResource("Blade")
-size = Vector3(0.07, 0.025, 1.0)
-
-[sub_resource type="BoxMesh" id="GuardMesh"]
-material = SubResource("Steel")
-size = Vector3(0.3, 0.05, 0.06)
 
 [node name="Player" type="CharacterBody3D" groups=["player"]]
 collision_layer = 2
@@ -101,69 +32,5 @@ shape = SubResource("HurtShape")
 
 [node name="Model" type="Node3D" parent="."]
 
-[node name="Tumble" type="Node3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
-
-[node name="Body" type="Node3D" parent="Model/Tumble"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.55, 0)
-
-[node name="LegL" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.43, 0)
-mesh = SubResource("LegMesh")
-
-[node name="LegR" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.43, 0)
-mesh = SubResource("LegMesh")
-
-[node name="Torso" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
-mesh = SubResource("TorsoMesh")
-
-[node name="Tabard" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, -0.27)
-mesh = SubResource("TabardMesh")
-
-[node name="PauldronL" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 1.58, 0)
-mesh = SubResource("PauldronMesh")
-
-[node name="PauldronR" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 1.58, 0)
-mesh = SubResource("PauldronMesh")
-
-[node name="Head" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.88, 0)
-mesh = SubResource("HeadMesh")
-
-[node name="Visor" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.89, -0.17)
-mesh = SubResource("VisorMesh")
-
-[node name="Crest" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.06, 0.02)
-mesh = SubResource("CrestMesh")
-
-[node name="Shield" type="MeshInstance3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 1.2, -0.08)
-mesh = SubResource("ShieldMesh")
-
-[node name="SwordPivot" type="Node3D" parent="Model/Tumble/Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 1.25, -0.12)
-
-[node name="Blade" type="MeshInstance3D" parent="Model/Tumble/Body/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.6)
-mesh = SubResource("BladeMesh")
-
-[node name="Guard" type="MeshInstance3D" parent="Model/Tumble/Body/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.08)
-mesh = SubResource("GuardMesh")
-
-[node name="Hitbox" type="Area3D" parent="Model/Tumble/Body/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.62)
-collision_layer = 0
-collision_mask = 16
-script = ExtResource("3_hit")
-damage = 38.0
-
-[node name="Shape" type="CollisionShape3D" parent="Model/Tumble/Body/SwordPivot/Hitbox"]
-shape = SubResource("SwordShape")
+[node name="Knight" parent="Model" instance=ExtResource("3_knight")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)

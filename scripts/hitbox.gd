@@ -12,6 +12,8 @@ signal landed(hurtbox: Hurtbox)
 ## 0 = no flinch, 1 = stagger, 2 = knockdown.
 @export var stagger := 1
 @export var knockback := 4.0
+## Fills the target's poise meter (enemies that can be staggered).
+@export var poise_damage := 0.0
 
 ## The attacker: never hit, and used for knockback direction.
 var source: Node3D

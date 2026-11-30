@@ -377,6 +377,41 @@ make_action("Sweep", [
     (0, BASE), (24, sweep_wind), (32, sweep_wind2, "CUBIC", "EASE_IN"),
     (40, sweep_hit), (46, sweep_follow), (72, BASE)])
 
+# --- poise break: reels back, drops to one knee with the core exposed, rises. ~4.2 s
+# frames 16-100 are the critical-hit window (the game reads this from golem.gd)
+stag_reel = merge(BASE, mirror({
+    "hips": {"loc": (0, 0.15, -0.1)},
+    "spine": {"rot": (-8, 0, 0)},
+    "chest": {"rot": (-16, 0, 0)},
+    "head": {"rot": (8, 0, 0)},
+    "upper_arm.L": {"rot": (-20, -35, 0)},
+    "forearm.L": {"rot": (-30, 0, 0)},
+}))
+kneel = merge(BASE, {
+    "hips": {"loc": (0, 0.05, -0.72)},
+    "spine": {"rot": (22, 0, 0)},
+    "chest": {"rot": (26, 0, 4)},
+    "head": {"rot": (6, 0, 0)},
+    # left foot planted forward, right knee on the ground
+    "thigh.L": {"rot": (-82, -4, 0)}, "shin.L": {"rot": (84, 0, 0)}, "foot.L": {"rot": (-2, 0, 0)},
+    "thigh.R": {"rot": (6, 4, 0)}, "shin.R": {"rot": (88, 0, 0)}, "foot.R": {"rot": (-55, 0, 0)},
+    # arms hang, knuckles near the ground
+    "upper_arm.L": {"rot": (-44, -10, 0)}, "forearm.L": {"rot": (-12, 0, 0)}, "hand.L": {"rot": (10, 0, 0)},
+    "upper_arm.R": {"rot": (-40, 12, 0)}, "forearm.R": {"rot": (-16, 0, 0)}, "hand.R": {"rot": (10, 0, 0)},
+})
+kneel_breath = merge(kneel, {"hips": {"loc": (0, 0.05, -0.68)}, "chest": {"rot": (22, 0, 3)},
+                             "head": {"rot": (2, 0, 0)}})
+rising = merge(BASE, mirror({
+    "hips": {"loc": (0, 0.05, -0.35)},
+    "spine": {"rot": (14, 0, 0)},
+    "chest": {"rot": (18, 0, 0)},
+    "thigh.L": {"rot": (-40, -4, 0)}, "shin.L": {"rot": (50, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},
+    "upper_arm.L": {"rot": (-25, -8, 0)}, "forearm.L": {"rot": (-20, 0, 0)},
+}))
+make_action("Stagger", [
+    (0, BASE), (6, stag_reel), (16, kneel, "BOUNCE", "EASE_OUT"), (40, kneel_breath), (64, kneel),
+    (88, kneel_breath), (100, kneel), (114, rising), (126, BASE)])
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export

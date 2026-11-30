@@ -9,7 +9,8 @@ args = sys.argv[sys.argv.index("--") + 1:]
 out, view, jobs = args[0], args[1], args[2:]
 os.makedirs(out, exist_ok=True)
 scene = bpy.context.scene
-arm = bpy.data.objects["GolemRig"]
+arm = bpy.data.objects[os.environ.get("ARM", "GolemRig")]
+K = float(os.environ.get("CAMSCALE", "1"))
 
 # ground
 bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 0, 0))
@@ -31,10 +32,10 @@ w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.32, 0.36, 0.4
 w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.6
 
 # camera
-pos = {"front": (0, -12, 2.2), "side": (12, 0, 2.2), "three": (7.5, -9.5, 3.2)}[view]
+pos = Vector({"front": (0, -12, 2.2), "side": (12, 0, 2.2), "three": (7.5, -9.5, 3.2)}[view]) * K
 bpy.ops.object.camera_add(location=pos)
 cam = bpy.context.active_object
-d = Vector((0, -0.6, 1.7)) - cam.location
+d = Vector((0, -0.6, 1.7)) * K - cam.location
 cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
 cam.data.lens = float(os.environ.get("LENS", "55"))
 scene.camera = cam

@@ -19,6 +19,7 @@ var banner_label: Label
 var prompt: Label
 var hints: Label
 var reticle: Control
+var flask_label: Label
 var _serif: SystemFont
 
 
@@ -46,6 +47,10 @@ func _ready() -> void:
 	st_bar.position = Vector2(36, 52)
 	st_bar.size = Vector2(player.max_stamina * 2.8, 10)
 	root.add_child(st_bar)
+	flask_label = _label("", 20, Color(1.0, 0.72, 0.36))
+	flask_label.position = Vector2(36, 70)
+	root.add_child(flask_label)
+	_set_flasks(player.flasks)
 	hp_bar.set_values(player.health, player.max_health)
 	st_bar.set_values(player.stamina, player.max_stamina)
 
@@ -74,13 +79,14 @@ func _ready() -> void:
 	prompt.visible = false
 	root.add_child(prompt)
 
-	hints = _label("WASD move  ·  Space roll (hold: sprint)  ·  LMB attack  ·  MMB / Q lock on  ·  F1 hitboxes  ·  Esc free mouse\n"
-		+ "Pad: stick move  ·  B roll (hold: sprint)  ·  RB attack  ·  R3 lock on  ·  Back hitboxes", 14, Color(0.85, 0.82, 0.75, 0.6))
+	hints = _label("WASD move  ·  Space roll / backstep (hold: sprint)  ·  LMB attack  ·  Shift+LMB heavy (hold to charge)  ·  RMB block  ·  R flask  ·  MMB / Q lock on  ·  F1 hitboxes\n"
+		+ "Pad: stick move  ·  B roll (hold: sprint)  ·  RB attack  ·  RT heavy  ·  LB block  ·  X flask  ·  R3 lock on  ·  Back hitboxes", 14, Color(0.85, 0.82, 0.75, 0.6))
 	root.add_child(hints)
 
 	player.health_changed.connect(hp_bar.set_values)
 	player.stamina_changed.connect(st_bar.set_values)
 	player.died.connect(_on_player_died)
+	player.flasks_changed.connect(_set_flasks)
 	golem.health_changed.connect(boss_bar.set_values)
 	golem.awakened.connect(_on_boss_awake)
 	golem.died.connect(_on_boss_died)
@@ -100,6 +106,10 @@ func _label(text: String, size: int, color: Color, font: Font = null) -> Label:
 	if font:
 		l.add_theme_font_override("font", font)
 	return l
+
+
+func _set_flasks(count: int) -> void:
+	flask_label.text = "Flask  " + "●".repeat(count) + "○".repeat(maxi(player.max_flasks - count, 0))
 
 
 func _layout() -> void:

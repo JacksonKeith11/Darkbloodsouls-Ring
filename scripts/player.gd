@@ -2,21 +2,25 @@ class_name Player
 extends CharacterBody3D
 ## The player knight.
 ##
-## Souls-style controls: roll on a tap of the roll button, sprint while it's held;
-## stamina gates rolling, sprinting and attacking; a two-hit light combo; lock-on.
-## Rolls and attacks are buffered, so pressing slightly early still comes out.
+## Souls-style controls: tap roll to roll (no stick input: backstep), hold it to sprint;
+## stamina gates rolling, sprinting, attacking and blocking; a two-hit light combo and a
+## chargeable heavy attack; hold block to raise the shield; a healing flask; lock-on; and a
+## critical hit on an enemy whose poise is broken. Early presses are buffered.
 ##
-## The knight has no skeleton yet: it's built from primitives and animated procedurally
-## (the Tumble node spins for the roll, SwordPivot swings for attacks).
+## The state machine owns all timings. Animations (from assets/knight/knight.glb) are
+## played in step with it: each move maps its state phases onto its animation's keyframes,
+## so changing a timing in the Inspector keeps the animation in sync.
 
 signal health_changed(value: float, max_value: float)
 signal stamina_changed(value: float, max_value: float)
+signal flasks_changed(count: int)
 signal lock_changed(target: Node3D)
 signal died
 
-enum State { MOVE, ROLL, ATTACK, STAGGER, DEAD }
+enum State { MOVE, ROLL, BACKSTEP, ATTACK, DRINK, CRITICAL, STAGGER, DEAD }
 
 const DEG := PI / 180.0
+const BLEND := 0.08
 
 @export var camera_rig: CameraRig
 
@@ -25,6 +29,7 @@ const DEG := PI / 180.0
 @export var sprint_speed := 7.2
 ## Walking speed while locked on (strafing).
 @export var locked_speed := 3.8
+@export var block_speed := 2.2
 @export var acceleration := 30.0
 @export var turn_speed := 14.0
 @export var gravity := 24.0
@@ -46,40 +51,76 @@ const DEG := PI / 180.0
 @export var roll_cancel_from := 0.44
 @export var roll_cost := 16.0
 
+@export_group("Backstep")
+@export var backstep_distance := 1.8
+@export var backstep_move_time := 0.25
+@export var backstep_time := 0.35
+@export var backstep_iframes_to := 0.2
+@export var backstep_cancel_from := 0.3
+@export var backstep_cost := 10.0
+
 @export_group("Stamina")
 @export var max_stamina := 100.0
 @export var stamina_regen := 50.0
 @export var regen_delay := 0.6
 @export var sprint_cost := 14.0
+## Stamina refills this much slower while the shield is up.
+@export var block_regen_factor := 0.35
 
 @export_group("Health")
 @export var max_health := 100.0
 @export var stagger_time := 0.45
 @export var knockdown_time := 1.15
+@export var guard_break_time := 1.0
+
+@export_group("Block")
+## Stamina lost per point of blocked damage.
+@export var block_stamina_per_damage := 1.5
+## Fraction of damage that still gets through the shield.
+@export var block_chip := 0.1
+## How wide the shield covers, either side of straight ahead.
+@export var block_arc_deg := 80.0
+@export var block_raise_time := 0.1
+
+@export_group("Flask")
+@export var max_flasks := 4
+@export var flask_heal := 45.0
+@export var drink_time := 1.1
+## When the heal lands, from the start of the drink.
+@export var drink_heal_at := 0.53
+@export var drink_move_speed := 1.0
 
 @export_group("Attack")
-@export var attack_cost := 14.0
+@export var light_cost := 14.0
+@export var heavy_cost := 26.0
 ## How long an early press is remembered.
 @export var input_buffer := 0.3
 @export var lock_range := 24.0
+@export var critical_damage := 280.0
+@export var critical_time := 1.3
+@export var critical_hit_at := 0.43
+## How close to an enemy's critical point you must be to trigger a critical hit.
+@export var critical_reach := 2.4
 
-## The light combo; times in seconds from the start of each swing.
-var combo_steps: Array[Dictionary] = [
-	{"windup": 0.20, "active": 0.12, "recovery": 0.36, "damage": 38.0, "swing": "vertical", "lunge": 2.4},
-	{"windup": 0.15, "active": 0.12, "recovery": 0.42, "damage": 46.0, "swing": "horizontal", "lunge": 2.8},
-]
-## Sword pivot rotations (degrees): [windup peak, end of the active frames].
-var swings := {
-	"vertical": [Vector3(115, 0, -15), Vector3(-75, 0, 10)],
-	"horizontal": [Vector3(10, -105, -20), Vector3(-5, 85, 15)],
+## Attacks. Times in seconds from the start of the swing; anim_marks are the matching
+## times in the animation (end of windup, end of the live frames, end).
+var attacks := {
+	&"light1": {"anim": &"Light1", "windup": 0.20, "active": 0.12, "recovery": 0.36,
+		"damage": 38.0, "poise": 12.0, "lunge": 2.4, "cost": "light", "anim_marks": [0.2, 0.333, 0.667]},
+	&"light2": {"anim": &"Light2", "windup": 0.15, "active": 0.12, "recovery": 0.42,
+		"damage": 46.0, "poise": 16.0, "lunge": 2.8, "cost": "light", "anim_marks": [0.167, 0.267, 0.7]},
+	&"heavy": {"anim": &"Heavy", "windup": 0.45, "active": 0.16, "recovery": 0.55,
+		"damage": 85.0, "poise": 40.0, "lunge": 1.6, "cost": "heavy", "anim_marks": [0.467, 0.6, 1.167],
+		"charge_max": 0.6, "charge_bonus": 0.5},
 }
-var sword_rest := Vector3(-25, 0, 0) * DEG
 
 var state := State.MOVE
 var state_time := 0.0
 var health: float
 var stamina: float
+var flasks: int
 var lock_target: Node3D = null
+var blocking := false
 
 var _buffered := &""
 var _buffer_left := 0.0
@@ -87,28 +128,57 @@ var _roll_held := -1.0
 var _sprinting := false
 var _sprint_spent := false
 var _regen_wait := 0.0
-var _roll_dir := Vector3.FORWARD
-var _combo_index := 0
+var _move_dir := Vector3.FORWARD
+var _attack := &"light1"
+var _charge := 0.0
+var _charging_done := false
+var _heavy_held := false
 var _knockback := Vector3.ZERO
 var _stagger_len := 0.0
+var _stagger_anim := &"Hit"
 var _last_hit_token := -1
-var _bob := 0.0
-var _body_base := Vector3.ZERO
+var _block_time := 0.0
+var _healed := false
+var _crit_target: Node3D
+var _crit_dealt := false
+var _anim_name := &""
 
 @onready var model: Node3D = $Model
-@onready var tumble: Node3D = $Model/Tumble
-@onready var body: Node3D = $Model/Tumble/Body
-@onready var sword_pivot: Node3D = $Model/Tumble/Body/SwordPivot
-@onready var sword_hitbox: Hitbox = $Model/Tumble/Body/SwordPivot/Hitbox
+@onready var skeleton: Skeleton3D = $Model.find_children("*", "Skeleton3D", true, false)[0]
+@onready var anim: AnimationPlayer = $Model.find_children("*", "AnimationPlayer", true, false)[0]
 @onready var hurtbox: Hurtbox = $Hurtbox
+var sword_hitbox: Hitbox
 
 
 func _ready() -> void:
 	health = max_health
 	stamina = max_stamina
+	flasks = max_flasks
+	ModelUtil.use_vertex_colours(model)
+	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+	for loop_name in [&"Idle", &"Run"]:
+		anim.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
+	_build_sword_hitbox()
+	_play(&"Idle")
+
+
+func _build_sword_hitbox() -> void:
+	var attach := BoneAttachment3D.new()
+	attach.name = "SwordAttach"
+	attach.bone_name = "sword"
+	skeleton.add_child(attach)
+	sword_hitbox = Hitbox.new()
+	sword_hitbox.name = "SwordHitbox"
+	sword_hitbox.collision_layer = 0
+	sword_hitbox.collision_mask = 16  # enemy_hurtbox
 	sword_hitbox.source = self
-	sword_pivot.rotation = sword_rest
-	_body_base = body.position
+	sword_hitbox.position = Vector3(0, 0.55, 0)  # halfway up the blade (the bone runs along it)
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.14, 0.9, 0.14)
+	cs.shape = box
+	sword_hitbox.add_child(cs)
+	attach.add_child(sword_hitbox)
 
 
 func _physics_process(delta: float) -> void:
@@ -125,8 +195,14 @@ func _physics_process(delta: float) -> void:
 			_state_move(delta)
 		State.ROLL:
 			_state_roll(delta)
+		State.BACKSTEP:
+			_state_backstep(delta)
 		State.ATTACK:
 			_state_attack(delta)
+		State.DRINK:
+			_state_drink(delta)
+		State.CRITICAL:
+			_state_critical(delta)
 		State.STAGGER:
 			_state_stagger(delta)
 		State.DEAD:
@@ -144,8 +220,14 @@ func _physics_process(delta: float) -> void:
 func _read_buttons(delta: float) -> void:
 	if state == State.DEAD:
 		return
+	var shift := Input.is_physical_key_pressed(KEY_SHIFT)
 	if Input.is_action_just_pressed("attack"):
-		request(&"attack")
+		request(&"heavy" if shift else &"attack")
+	if Input.is_action_just_pressed("heavy_attack"):
+		request(&"heavy")
+	_heavy_held = Input.is_action_pressed("heavy_attack") or (shift and Input.is_action_pressed("attack"))
+	if Input.is_action_just_pressed("use_item"):
+		request(&"drink")
 	if Input.is_action_just_pressed("lock_on"):
 		toggle_lock()
 
@@ -164,7 +246,7 @@ func _read_buttons(delta: float) -> void:
 	_sprinting = _roll_held >= tap_window and not _sprint_spent
 
 
-## Queue an action ("roll" or "attack"); it fires as soon as the current state allows.
+## Queue an action (roll, attack, heavy, drink); it fires as soon as the current state allows.
 func request(action: StringName) -> void:
 	_buffered = action
 	_buffer_left = input_buffer
@@ -181,15 +263,36 @@ func _move_input() -> Vector3:
 
 
 ## Start a buffered action if this state allows it. Returns true if one started.
-func _try_actions(allow_roll: bool, allow_attack: bool, next_attack := 0) -> bool:
-	if _buffered == &"roll" and allow_roll and stamina > 0.0:
-		_buffered = &""
-		_start_roll()
-		return true
-	if _buffered == &"attack" and allow_attack and stamina > 0.0:
-		_buffered = &""
-		_start_attack(next_attack)
-		return true
+## next_light: which light attack a light press becomes (for chaining the combo).
+func _try_actions(allow_roll: bool, allow_attack: bool, next_light := &"light1", allow_drink := true) -> bool:
+	match _buffered:
+		&"roll":
+			if allow_roll and stamina > 0.0:
+				_buffered = &""
+				if _move_input().length() > 0.1:
+					_start_roll()
+				else:
+					_start_backstep()
+				return true
+		&"attack":
+			if allow_attack and stamina > 0.0:
+				_buffered = &""
+				var target := _find_crit_target()
+				if target:
+					_start_critical(target)
+				else:
+					_start_attack(next_light)
+				return true
+		&"heavy":
+			if allow_attack and stamina > 0.0:
+				_buffered = &""
+				_start_attack(&"heavy")
+				return true
+		&"drink":
+			if allow_drink and flasks > 0:
+				_buffered = &""
+				_start_drink()
+				return true
 	return false
 
 
@@ -204,17 +307,18 @@ func _spend(amount: float) -> void:
 
 func _tick_stamina(delta: float) -> void:
 	var before := stamina
-	if state == State.MOVE and _sprinting and _horizontal_speed() > 0.5:
+	if state == State.MOVE and _sprinting and not blocking and _horizontal_speed() > 0.5:
 		stamina = maxf(stamina - sprint_cost * delta, 0.0)
 		_regen_wait = regen_delay * 0.5
 		if stamina <= 0.0:
 			_sprint_spent = true
-	elif state == State.ROLL or state == State.ATTACK:
+	elif state in [State.ROLL, State.BACKSTEP, State.ATTACK, State.CRITICAL]:
 		pass
 	else:
 		_regen_wait -= delta
 		if _regen_wait <= 0.0:
-			stamina = minf(stamina + stamina_regen * delta, max_stamina)
+			var rate := stamina_regen * (block_regen_factor if blocking else 1.0)
+			stamina = minf(stamina + rate * delta, max_stamina)
 	if stamina != before:
 		stamina_changed.emit(stamina, max_stamina)
 
@@ -224,16 +328,22 @@ func _tick_stamina(delta: float) -> void:
 func _enter(next: State) -> void:
 	state = next
 	state_time = 0.0
+	if next != State.MOVE:
+		blocking = false
+		_block_time = 0.0
 
 
 func _state_move(delta: float) -> void:
-	_reset_pose(delta)
-	if _try_actions(true, true, 0):
+	if _try_actions(true, true):
 		return
+	blocking = Input.is_action_pressed("block")
+	_block_time = _block_time + delta if blocking else 0.0
 	var input := _move_input()
-	var sprint := _sprinting and input.length() > 0.1 and stamina > 0.0
+	var sprint := _sprinting and not blocking and input.length() > 0.1 and stamina > 0.0
 	var speed := run_speed
-	if sprint:
+	if blocking:
+		speed = block_speed
+	elif sprint:
 		speed = sprint_speed
 	elif lock_target:
 		speed = locked_speed
@@ -246,45 +356,68 @@ func _state_move(delta: float) -> void:
 	elif input.length() > 0.1:
 		_face_toward(input, delta)
 
-	_bob += delta * hv.length() * 2.3
-	body.position.y = _body_base.y + absf(sin(_bob)) * 0.05 * clampf(hv.length() / run_speed, 0.0, 1.3)
-	body.rotation.x = lerpf(body.rotation.x, -0.15 * clampf(hv.length() / sprint_speed, 0.0, 1.0), 1.0 - exp(-10.0 * delta))
+	if blocking:
+		_play(&"Block")
+	elif hv.length() > 0.4:
+		_play(&"Run")
+		anim.speed_scale = clampf(hv.length() / run_speed, 0.5, 1.6)
+	else:
+		_play(&"Idle")
 
 
 func _start_roll() -> void:
 	_spend(roll_cost)
-	var input := _move_input()
-	_roll_dir = input.normalized() if input.length() > 0.1 else _facing()
-	model.rotation.y = atan2(-_roll_dir.x, -_roll_dir.z)
+	_move_dir = _move_input().normalized()
+	model.rotation.y = atan2(-_move_dir.x, -_move_dir.z)
 	sword_hitbox.active = false
 	_enter(State.ROLL)
+	_play(&"Roll")
 
 
-func _state_roll(delta: float) -> void:
-	var u := clampf(state_time / roll_move_time, 0.0, 1.0)
-	# fast out of the gate, easing to a stop: speed ∝ (1 - u²), scaled so the distance comes out exact
-	var speed := 0.0
-	if state_time < roll_move_time:
-		speed = roll_distance / roll_move_time * 1.5 * (1.0 - u * u)
-	velocity.x = _roll_dir.x * speed
-	velocity.z = _roll_dir.z * speed
-
-	var travelled := 1.5 * (u - u * u * u / 3.0)  # 0..1, matches the speed curve
-	tumble.rotation.x = -TAU * travelled if u < 1.0 else 0.0
-	body.scale = Vector3.ONE * lerpf(1.0, 0.72, sin(PI * u))
-	sword_pivot.rotation = sword_pivot.rotation.lerp(sword_rest, 1.0 - exp(-12.0 * delta))
-
-	if state_time >= roll_cancel_from and _try_actions(true, true, 0):
+func _state_roll(_delta: float) -> void:
+	_travel(_move_dir, roll_distance, roll_move_time)
+	_sync(&"Roll", [roll_move_time, roll_time], [0.4, 0.567])
+	if state_time >= roll_cancel_from and _try_actions(true, true):
 		return
 	if state_time >= roll_time:
 		_enter(State.MOVE)
 
 
-func _start_attack(index: int) -> void:
-	_spend(attack_cost)
-	_combo_index = index % combo_steps.size()
-	var step := combo_steps[_combo_index]
-	sword_hitbox.damage = step.damage
+func _start_backstep() -> void:
+	_spend(backstep_cost)
+	_move_dir = -_facing()
+	sword_hitbox.active = false
+	_enter(State.BACKSTEP)
+	_play(&"Backstep")
+
+
+func _state_backstep(_delta: float) -> void:
+	_travel(_move_dir, backstep_distance, backstep_move_time)
+	_sync(&"Backstep", [backstep_time], [0.367])
+	if state_time >= backstep_cancel_from and _try_actions(true, true):
+		return
+	if state_time >= backstep_time:
+		_enter(State.MOVE)
+
+
+## Fast out of the gate, easing to a stop: speed ∝ (1 - u²), scaled to cover `distance`.
+func _travel(dir: Vector3, distance: float, move_time: float) -> void:
+	var speed := 0.0
+	if state_time < move_time:
+		var u := state_time / move_time
+		speed = distance / move_time * 1.5 * (1.0 - u * u)
+	velocity.x = dir.x * speed
+	velocity.z = dir.z * speed
+
+
+func _start_attack(kind: StringName) -> void:
+	var a: Dictionary = attacks[kind]
+	_spend(heavy_cost if a.cost == "heavy" else light_cost)
+	_attack = kind
+	_charge = 0.0
+	_charging_done = false
+	sword_hitbox.damage = a.damage
+	sword_hitbox.poise_damage = a.poise
 	sword_hitbox.stagger = 1
 	sword_hitbox.knockback = 1.0
 	sword_hitbox.token = Time.get_ticks_usec()
@@ -294,65 +427,123 @@ func _start_attack(index: int) -> void:
 		var input := _move_input()
 		if input.length() > 0.1:
 			_face_toward(input, 1.0, true)
-	tumble.rotation.x = 0.0
-	body.scale = Vector3.ONE
 	_enter(State.ATTACK)
+	_play(a.anim)
 
 
 func _state_attack(delta: float) -> void:
-	var step := combo_steps[_combo_index]
-	var t := state_time
-	var active_from: float = step.windup
-	var active_to: float = step.windup + step.active
-	var total: float = active_to + step.recovery
+	var a: Dictionary = attacks[_attack]
+	var windup: float = a.windup
+	var charging := false
+	# heavy attacks hold at the top of the windup while the button stays down
+	if a.has("charge_max") and not _charging_done and state_time - _charge >= windup:
+		if _heavy_held and _charge < a.charge_max:
+			_charge = minf(_charge + delta, a.charge_max)
+			charging = true
+		else:
+			_charging_done = true
+			var bonus: float = a.charge_bonus * (_charge / a.charge_max)
+			sword_hitbox.damage = a.damage * (1.0 + bonus)
+			sword_hitbox.poise_damage = a.poise * (1.0 + bonus)
+	var t := state_time - _charge
+	var active_to: float = windup + a.active
+	var total: float = active_to + a.recovery
 
 	var lunge := 0.0
-	if t < active_to:
-		lunge = step.lunge * (1.0 - t / active_to)
+	if t < active_to and not charging:
+		lunge = a.lunge * (1.0 - t / active_to)
 	var fwd := _facing()
 	velocity.x = fwd.x * lunge
 	velocity.z = fwd.z * lunge
-	if t < active_from and lock_target:
+	if (t < windup or charging) and lock_target:
 		_face_toward(lock_target.get_lock_point() - global_position, delta * 0.5)
 
-	sword_hitbox.active = t >= active_from and t < active_to
-	_pose_sword(step, t)
+	sword_hitbox.active = not charging and t >= windup and t < active_to
+	if charging:
+		anim.speed_scale = 0.0
+	else:
+		_sync(a.anim, [windup, active_to, total], a.anim_marks, t)
 
 	# after the swing: chain the next hit, or roll out once the blade has passed
-	if t >= active_to and _try_actions(t >= active_to + 0.08, true, _combo_index + 1):
-		return
+	if t >= active_to:
+		var next := &"light2" if _attack == &"light1" else &"light1"
+		if _try_actions(t >= active_to + 0.08, true, next, false):
+			return
 	if t >= total:
 		sword_hitbox.active = false
 		_enter(State.MOVE)
 
 
-func _pose_sword(step: Dictionary, t: float) -> void:
-	var peak: Vector3 = swings[step.swing][0] * DEG
-	var end: Vector3 = swings[step.swing][1] * DEG
-	var w: float = step.windup
-	var a: float = step.active
-	var rot: Vector3
-	if t < w:
-		rot = sword_rest.lerp(peak, 1.0 - pow(1.0 - t / w, 2.0))
-	elif t < w + a:
-		rot = peak.lerp(end, (t - w) / a)
-	else:
-		rot = end.lerp(sword_rest, smoothstep(0.0, 1.0, (t - w - a) / step.recovery))
-	sword_pivot.rotation = rot
+func _start_drink() -> void:
+	flasks -= 1
+	flasks_changed.emit(flasks)
+	_healed = false
+	_enter(State.DRINK)
+	_play(&"Drink")
 
 
-func _state_stagger(delta: float) -> void:
+func _state_drink(delta: float) -> void:
+	var input := _move_input()
+	var hv := Vector3(velocity.x, 0.0, velocity.z).move_toward(input * drink_move_speed, acceleration * delta)
+	velocity.x = hv.x
+	velocity.z = hv.z
+	if lock_target:
+		_face_toward(lock_target.get_lock_point() - global_position, delta)
+	_sync(&"Drink", [drink_heal_at, drink_time], [0.533, 1.1])
+	if not _healed and state_time >= drink_heal_at:
+		_healed = true
+		health = minf(health + flask_heal, max_health)
+		health_changed.emit(health, max_health)
+	if state_time >= drink_time:
+		_enter(State.MOVE)
+
+
+## An enemy whose poise is broken, close enough to its critical point.
+func _find_crit_target() -> Node3D:
+	for n in get_tree().get_nodes_in_group("enemy"):
+		if not n.has_method("crit_open") or not n.crit_open():
+			continue
+		var point: Vector3 = n.get_crit_point()
+		if global_position.distance_to(point) <= critical_reach:
+			return n
+	return null
+
+
+func _start_critical(target: Node3D) -> void:
+	_crit_target = target
+	_crit_dealt = false
+	sword_hitbox.active = false
+	target.begin_critical()
+	_enter(State.CRITICAL)
+	_play(&"Critical")
+
+
+func _state_critical(delta: float) -> void:
+	# glide onto the critical point over the first 0.2 s, facing the target
+	var point: Vector3 = _crit_target.get_crit_point()
+	var to := point - global_position
+	to.y = 0.0
+	var v := to / maxf(0.2 - state_time, delta) if state_time < 0.2 else Vector3.ZERO
+	velocity.x = v.x
+	velocity.z = v.z
+	_face_toward(_crit_target.global_position - global_position, 1.0, true)
+	_sync(&"Critical", [critical_hit_at, critical_time], [0.433, 1.3])
+	if not _crit_dealt and state_time >= critical_hit_at:
+		_crit_dealt = true
+		_crit_target.receive_critical(critical_damage)
+		Game.hit_stop(0.12)
+		Game.shake(0.5)
+	if state_time >= critical_time:
+		_crit_target.end_critical()
+		_enter(State.MOVE)
+
+
+func _state_stagger(_delta: float) -> void:
 	var fade := maxf(0.0, 1.0 - state_time / (_stagger_len * 0.6))
 	velocity.x = _knockback.x * fade
 	velocity.z = _knockback.z * fade
-	var u := clampf(state_time / _stagger_len, 0.0, 1.0)
-	if _stagger_len >= knockdown_time:
-		# knocked flat on the back, then up again
-		var down := smoothstep(0.0, 0.2, u) * (1.0 - smoothstep(0.7, 1.0, u))
-		tumble.rotation.x = 1.45 * down
-	else:
-		tumble.rotation.x = 0.4 * sin(PI * u)
-	sword_pivot.rotation = sword_pivot.rotation.lerp(sword_rest, 1.0 - exp(-10.0 * delta))
+	var length := anim.get_animation(_stagger_anim).length
+	_sync(_stagger_anim, [_stagger_len], [length])
 	if state_time >= _stagger_len:
 		_enter(State.MOVE)
 
@@ -360,23 +551,65 @@ func _state_stagger(delta: float) -> void:
 func _state_dead(delta: float) -> void:
 	velocity.x = lerpf(velocity.x, 0.0, 1.0 - exp(-6.0 * delta))
 	velocity.z = lerpf(velocity.z, 0.0, 1.0 - exp(-6.0 * delta))
-	tumble.rotation.x = lerpf(tumble.rotation.x, 1.5, 1.0 - exp(-5.0 * delta))
+	anim.speed_scale = 1.0
 
 
-func _reset_pose(delta: float) -> void:
-	tumble.rotation.x = 0.0
-	body.scale = body.scale.lerp(Vector3.ONE, 1.0 - exp(-20.0 * delta))
-	sword_pivot.rotation = sword_pivot.rotation.lerp(sword_rest, 1.0 - exp(-12.0 * delta))
+# ------------------------------------------------------------------ animation
+
+func _play(anim_name: StringName) -> void:
+	if _anim_name == anim_name:
+		return
+	_anim_name = anim_name
+	anim.speed_scale = 1.0
+	anim.play(anim_name, BLEND)
+
+
+## Keep `anim_name` in step with the state: state_marks are times in the state, anim_marks
+## the matching animation times. Sets the playback rate for the current stretch and
+## corrects any drift.
+func _sync(anim_name: StringName, state_marks: Array, anim_marks: Array, t := -1.0) -> void:
+	if t < 0.0:
+		t = state_time
+	_play(anim_name)
+	var s0 := 0.0
+	var a0 := 0.0
+	var target: float = anim_marks[-1]
+	var rate := 1.0
+	for i in state_marks.size():
+		var s1: float = state_marks[i]
+		var a1: float = anim_marks[i]
+		if t <= s1:
+			rate = (a1 - a0) / maxf(s1 - s0, 0.001)
+			target = a0 + (t - s0) * rate
+			break
+		s0 = s1
+		a0 = a1
+	anim.speed_scale = rate
+	if anim.is_playing() and absf(anim.current_animation_position - target) > 0.05:
+		anim.seek(target, true)
 
 
 # ------------------------------------------------------------------ getting hit
 
 func is_invulnerable() -> bool:
-	if state == State.ROLL:
-		return state_time >= iframes_from and state_time < iframes_to
-	if state == State.STAGGER and _stagger_len >= knockdown_time:
-		return state_time > 0.15  # no hits while knocked down
-	return state == State.DEAD
+	match state:
+		State.ROLL:
+			return state_time >= iframes_from and state_time < iframes_to
+		State.BACKSTEP:
+			return state_time >= 0.02 and state_time < backstep_iframes_to
+		State.STAGGER:
+			return _stagger_len >= knockdown_time and state_time > 0.15  # no hits while knocked down
+		State.CRITICAL, State.DEAD:
+			return true
+	return false
+
+
+func _shield_covers(hitbox: Hitbox) -> bool:
+	if not blocking or _block_time < block_raise_time:
+		return false
+	var from := (hitbox.source.global_position if hitbox.source else hitbox.global_position) - global_position
+	from.y = 0.0
+	return from.length() < 0.01 or _facing().angle_to(from.normalized()) <= block_arc_deg * DEG
 
 
 ## Called by a Hurtbox. Returns false when the hit doesn't count (i-frames, same attack).
@@ -386,32 +619,70 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	if hitbox.token != 0 and hitbox.token == _last_hit_token:
 		return false
 	_last_hit_token = hitbox.token
-	health = maxf(health - hitbox.damage * hurt.damage_multiplier, 0.0)
-	health_changed.emit(health, max_health)
+	var damage := hitbox.damage * hurt.damage_multiplier
 
 	var away := global_position - hitbox.global_position
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.01 else -_facing()
-	_knockback = away * hitbox.knockback
-	sword_hitbox.active = false
-	body.scale = Vector3.ONE
-	model.rotation.y = atan2(away.x, away.z)  # turn to face the blow
-	Game.hit_stop(0.08)
-	Game.shake(0.45 if hitbox.stagger >= 2 else 0.25)
 
+	if _shield_covers(hitbox):
+		var cost := damage * block_stamina_per_damage
+		if stamina > cost:
+			# blocked: chip damage, stamina, a shove
+			_spend(cost)
+			health = maxf(health - damage * block_chip, 0.0)
+			health_changed.emit(health, max_health)
+			velocity += away * hitbox.knockback * 0.5
+			Game.hit_stop(0.05)
+			Game.shake(0.2)
+			if health <= 0.0:
+				_die()
+			return true
+		# guard break: the shield is knocked aside and half the blow lands
+		_spend(stamina)
+		_hurt(damage * 0.5, away * hitbox.knockback * 0.6)
+		if health > 0.0:
+			_stagger(guard_break_time, &"Hit")
+		return true
+
+	_hurt(damage, away * hitbox.knockback)
 	if health <= 0.0:
-		_set_lock(null)
-		_enter(State.DEAD)
-		died.emit()
 		return true
 	if hitbox.stagger >= 2:
-		_stagger_len = knockdown_time
+		_stagger(knockdown_time, &"Knockdown")
 	elif hitbox.stagger >= 1:
-		_stagger_len = stagger_time
-	else:
-		return true
-	_enter(State.STAGGER)
+		_stagger(stagger_time, &"Hit")
 	return true
+
+
+func _hurt(damage: float, knockback: Vector3) -> void:
+	health = maxf(health - damage, 0.0)
+	health_changed.emit(health, max_health)
+	_knockback = knockback
+	sword_hitbox.active = false
+	if knockback.length() > 0.01:
+		model.rotation.y = atan2(knockback.x, knockback.z)  # turn to face the blow
+	Game.hit_stop(0.08)
+	Game.shake(0.45 if damage >= 30.0 else 0.25)
+	if health <= 0.0:
+		_die()
+
+
+func _stagger(duration: float, anim_name: StringName) -> void:
+	_stagger_len = duration
+	_stagger_anim = anim_name
+	_anim_name = &""  # replay even if it's the same reaction
+	_enter(State.STAGGER)
+
+
+func _die() -> void:
+	if state == State.DEAD:
+		return
+	_set_lock(null)
+	sword_hitbox.active = false
+	_enter(State.DEAD)
+	_play(&"Death")
+	died.emit()
 
 
 # ------------------------------------------------------------------ lock-on

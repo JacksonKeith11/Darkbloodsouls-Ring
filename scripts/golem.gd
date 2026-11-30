@@ -10,10 +10,11 @@ extends CharacterBody3D
 ## Frame numbers are at 30 fps, matching the Blender actions in assets/golem/source.
 
 signal health_changed(value: float, max_value: float)
+signal poise_broken
 signal awakened
 signal died
 
-enum State { DORMANT, CHASE, ATTACK, RECOVER, DEAD }
+enum State { DORMANT, CHASE, ATTACK, RECOVER, STAGGERED, DEAD }
 
 const FPS := 30.0
 
@@ -26,6 +27,17 @@ const FPS := 30.0
 @export var gravity := 24.0
 ## Off: the golem stands still unless told to attack (used by the tests).
 @export var ai_enabled := true
+
+@export_group("Poise")
+## Hidden meter; each hit takes its hitbox's poise_damage. At zero the golem kneels.
+@export var max_poise := 120.0
+## Seconds without being hit before poise starts refilling, and how fast it refills.
+@export var poise_regen_delay := 5.0
+@export var poise_regen := 20.0
+## Frames of the Stagger animation (30 fps) when a critical hit can be landed.
+@export var crit_window := Vector2(16, 100)
+## Where the player stands for the critical hit: this far in front of the golem.
+@export var crit_distance := 2.1
 
 ## range: distances it starts the attack from. track_until: the frame it stops turning
 ## toward you. windows: frames each hitbox is live. impact: frame for shake and dust.
@@ -67,6 +79,7 @@ var hurtbox_defs := [
 var state := State.DORMANT
 var state_time := 0.0
 var health: float
+var poise: float
 var hitboxes := {}
 var hurtboxes: Array[Hurtbox] = []
 
@@ -80,6 +93,9 @@ var _last_hit_token := -1
 var _lock_marker: Marker3D
 var _flash_mat: StandardMaterial3D
 var _flash_tween: Tween
+var _poise_wait := 0.0
+var _crit_taken := false
+var _in_critical := false
 
 @onready var model: Node3D = $Model
 @onready var skeleton: Skeleton3D = $Model.find_children("*", "Skeleton3D", true, false)[0]
@@ -89,28 +105,17 @@ var _flash_tween: Tween
 
 func _ready() -> void:
 	health = max_health
+	poise = max_poise
 	for loop_name in [&"Idle", &"Walk"]:
 		anim.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
 	anim.play(&"Idle")
-	_use_vertex_colours()
+	ModelUtil.use_vertex_colours(model)
 	_build_boxes()
 	_flash_mat = StandardMaterial3D.new()
 	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_flash_mat.albedo_color = Color(1, 0.95, 0.85, 0.0)
 	mesh.material_overlay = _flash_mat
-
-
-## The rock colours (grey stone, moss) live in the mesh's vertex colours, which Godot's
-## glTF import doesn't switch on by itself.
-func _use_vertex_colours() -> void:
-	for i in mesh.mesh.get_surface_count():
-		var m := mesh.get_active_material(i)
-		if m is BaseMaterial3D:
-			var dup: BaseMaterial3D = m.duplicate()
-			dup.vertex_color_use_as_albedo = true
-			dup.vertex_color_is_srgb = true
-			mesh.set_surface_override_material(i, dup)
 
 
 func _build_boxes() -> void:
@@ -185,6 +190,11 @@ func _physics_process(delta: float) -> void:
 			_chase(delta)
 		State.ATTACK:
 			_attack(delta)
+		State.STAGGERED:
+			_stop()
+			if not _in_critical and (anim.current_animation != &"Stagger"):
+				_recover_for = 0.4
+				_enter(State.RECOVER)
 		State.RECOVER:
 			_stop()
 			_turn_toward(_to_player(), turn_rate * 0.6, delta)
@@ -192,6 +202,10 @@ func _physics_process(delta: float) -> void:
 				_enter(State.CHASE)
 		State.DEAD:
 			_stop()
+	if state != State.STAGGERED and state != State.DEAD:
+		_poise_wait -= delta
+		if _poise_wait <= 0.0:
+			poise = minf(poise + poise_regen * delta, max_poise)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	move_and_slide()
@@ -347,7 +361,64 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 		_awaken()
 	if health <= 0.0:
 		_die()
+		return true
+	if state != State.STAGGERED:
+		poise -= hitbox.poise_damage * hurt.damage_multiplier
+		_poise_wait = poise_regen_delay
+		if poise <= 0.0:
+			_break_poise()
 	return true
+
+
+## Poise gone: drops to one knee, core exposed, open to a critical hit.
+func _break_poise() -> void:
+	for hb in hitboxes.values():
+		hb.active = false
+	poise = max_poise
+	_crit_taken = false
+	_in_critical = false
+	anim.play(&"Stagger", 0.1)
+	anim.seek(0.0, true)
+	_enter(State.STAGGERED)
+	Game.shake(0.5)
+	poise_broken.emit()
+
+
+## True while kneeling and a critical hit can still land.
+func crit_open() -> bool:
+	if state != State.STAGGERED or _crit_taken:
+		return false
+	var frame := anim.current_animation_position * FPS
+	return frame >= crit_window.x and frame <= crit_window.y
+
+
+func get_crit_point() -> Vector3:
+	return global_position + _forward() * crit_distance
+
+
+## The player has started a critical hit: hold the kneel until it's over.
+func begin_critical() -> void:
+	_crit_taken = true
+	_in_critical = true
+	anim.pause()
+
+
+func receive_critical(damage: float) -> void:
+	if state == State.DEAD:
+		return
+	health = maxf(health - damage, 0.0)
+	health_changed.emit(health, max_health)
+	_flash()
+	if health <= 0.0:
+		_die()
+
+
+## The critical hit is finished: get up.
+func end_critical() -> void:
+	_in_critical = false
+	if state == State.STAGGERED:
+		anim.play(&"Stagger")
+		anim.seek(maxf(anim.current_animation_position, crit_window.y / FPS), true)
 
 
 func _flash() -> void:
