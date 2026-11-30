@@ -26,6 +26,19 @@ Nothing is preinstalled. Get them like this:
   (about 2–3 minutes with software rendering). Look at the PNGs: that's the only way to see the game here.
   Eevee in Blender needs a GPU and won't run; `assets/golem/source/render.py` uses Cycles on the CPU.
 
+## Releases
+
+- Builds go on GitHub releases (tag `vX.Y.Z`), never in git. Bump `application/file_version` and
+  `product_version` in `export_presets.cfg` to match the tag.
+- **Export templates:** the full templates archive is 1.3 GB. To get only the Windows ones, read the
+  `.tpz` (a zip) over HTTP range requests with Python's `zipfile` and extract `templates/version.txt`,
+  `windows_release_x86_64.exe` and `windows_debug_x86_64.exe` into
+  `~/.local/share/godot/export_templates/4.7.2.stable/`.
+- **Check a build here:** `godot --headless --main-pack build/windows/DarkbloodsoulsRing.exe --quit-after 300`
+  loads the packed game with the Linux engine; missing resources show up as errors.
+- **Upload:** create the release with `gh api repos/JacksonKeith11/Darkbloodsouls-Ring/releases`, then POST
+  the zip to the `upload_url` it returns (uploads.github.com).
+
 ## Gotchas
 
 - **New `class_name`:** run `godot --headless --import` once after adding a script with a new `class_name`,

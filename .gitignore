@@ -5,3 +5,5 @@
 *.blend1
 # Python bytecode from the Blender scripts
 __pycache__/
+# Exported game builds (they go on GitHub releases, not in git)
+build/

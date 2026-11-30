@@ -13,9 +13,19 @@ Working on it with Claude Code? See [CLAUDE.md](CLAUDE.md) for the workflow and 
 
 ## Running it
 
-Open `project.godot` in Godot 4.7 (or newer 4.x) and press F5. From the title screen choose **Fight**,
-pick a weapon, and the fight starts. To make a standalone build, use Project → Export (install the export
-templates when Godot asks).
+**Windows:** download the zip from the [Releases](../../releases) page, unzip it and run
+`DarkbloodsoulsRing.exe`. It's a single file with the game packed inside. Windows SmartScreen may warn that
+it's from an unknown publisher (the build isn't code-signed): choose More info → Run anyway.
+
+**From source (any platform):** open `project.godot` in Godot 4.7 (or newer 4.x) and press F5.
+
+From the title screen choose **Fight**, pick a weapon, and the fight starts.
+
+**Making a Windows build:** `export_presets.cfg` holds a "Windows Desktop" preset (x86-64, the game packed
+into the exe, tests, tools and asset sources left out). In the editor use Project → Export, or run
+`godot --headless --export-release "Windows Desktop" build/windows/DarkbloodsoulsRing.exe`. Godot needs its
+4.7.2 export templates installed first (the editor offers to download them). `build/` is gitignored:
+builds go on GitHub releases, not in git.
 
 ## Controls
 
