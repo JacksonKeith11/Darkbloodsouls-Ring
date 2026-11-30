@@ -1,19 +1,77 @@
 extends Node
-## Game-wide helpers: hit-stop, camera shake requests, debug-box visibility.
+## Game-wide state (autoload "Game"): settings (saved to user://settings.cfg), the chosen
+## weapon, whether the title screen has been seen, hit-stop, camera-shake requests and
+## debug-box visibility.
 
 signal shake_requested(strength: float)
 signal debug_boxes_changed(visible: bool)
+signal settings_changed
 
+const SETTINGS_PATH := "user://settings.cfg"
+const DEFAULTS := {
+	"mouse_sensitivity": 1.0,   # multiplier
+	"stick_sensitivity": 1.0,   # multiplier
+	"invert_y": false,
+	"master_volume": 0.8,       # 0..1
+	"sfx_volume": 1.0,          # 0..1
+	"fullscreen": false,
+	"show_hints": true,
+	"camera_shake": 1.0,        # multiplier
+}
+
+var settings := DEFAULTS.duplicate()
 var debug_boxes := false
 ## The weapon picked on the loadout screen (index into WeaponData.ORDER); survives retries.
 var weapon_index := 0
+## After the first fight starts, a retry goes straight to the loadout instead of the title.
+var skip_title := false
 var _hitstop_token := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	load_settings()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("debug_boxes"):
 		debug_boxes = not debug_boxes
 		debug_boxes_changed.emit(debug_boxes)
+
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		for key in DEFAULTS:
+			var v = cfg.get_value("settings", key, DEFAULTS[key])
+			if typeof(v) == typeof(DEFAULTS[key]):
+				settings[key] = v
+	apply_settings()
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	for key in settings:
+		cfg.set_value("settings", key, settings[key])
+	cfg.save(SETTINGS_PATH)
+
+
+func set_setting(key: String, value: Variant) -> void:
+	settings[key] = value
+	apply_settings()
+	save_settings()
+
+
+func apply_settings() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(settings.master_volume, 0.0001)))
+	var sfx := AudioServer.get_bus_index(&"SFX")
+	if sfx != -1:
+		AudioServer.set_bus_volume_db(sfx, linear_to_db(maxf(settings.sfx_volume, 0.0001)))
+	if DisplayServer.get_name() != "headless":
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != want:
+			DisplayServer.window_set_mode(want)
+	settings_changed.emit()
 
 
 ## Freeze the game for a moment so hits land with weight.
@@ -27,7 +85,7 @@ func hit_stop(duration: float, scale := 0.05) -> void:
 
 
 func shake(strength: float) -> void:
-	shake_requested.emit(strength)
+	shake_requested.emit(strength * settings.camera_shake)
 
 
 func _exit_tree() -> void:

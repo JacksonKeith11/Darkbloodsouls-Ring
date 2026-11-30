@@ -141,16 +141,10 @@ def build(name, collection):
         b.ball((0, 0, -0.12), 0.032, SILVER)
         b.rod(0.88, 0.96, 0.018, SILVER, sides=6, taper=0.4)
     elif name == "whip":
-        # the cane's blades strung out on a cord, sagging slightly
+        # just the handle: the blades on their cord are simulated in the game (whip_rope.gd)
         b.rod(-0.1, 0.24, 0.017, DARK, sides=6)
         b.ball((0, 0, -0.12), 0.032, SILVER)
-        n = 17
-        for i in range(n):
-            t = (i + 0.5) / n
-            z = 0.28 + t * 2.6
-            y = -0.22 * t * t
-            b.box((0, y, z), (0.02, 0.05, 0.13), SILVER, taper_top=0.4)
-            b.box((0, y - 0.015, z + 0.075), (0.008, 0.012, 0.03), DARK)
+        b.box((0, 0, 0.25), (0.03, 0.03, 0.03), SILVER)
     elif name == "axe":
         b.rod(-0.16, 0.55, 0.022, WOOD, sides=6)
         b.box((0, 0.11, 0.45), (0.02, 0.2, 0.17), STEEL, taper_top=1.15)

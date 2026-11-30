@@ -1,10 +1,9 @@
 extends CanvasLayer
 ## Health (with rally in orange) and stamina top-left, flasks and weapon below them, the
-## boss bar along the bottom, the lock-on reticle, the death / victory banners, and the
-## loadout screen shown before each fight.
+## boss bar along the bottom, the lock-on reticle, and the death / victory banners.
+## The menus are in menus.gd.
 
 signal retry_ready
-signal loadout_chosen(index: int)
 
 @export var player: Player
 @export var golem: Golem
@@ -23,8 +22,6 @@ var hints: Label
 var reticle: Control
 var flask_label: Label
 var weapon_label: Label
-var loadout: Control
-var _loadout_buttons: Array[Button] = []
 var _serif: SystemFont
 
 
@@ -88,10 +85,11 @@ func _ready() -> void:
 	prompt.visible = false
 	root.add_child(prompt)
 
-	hints = _label("WASD move  ·  Space roll / backstep (hold: sprint)  ·  LMB attack  ·  Shift+LMB heavy (hold to charge)  ·  RMB / F transform  ·  R flask  ·  MMB / Q lock on  ·  F1 hitboxes\n"
-		+ "Pad: stick move  ·  B roll (hold: sprint)  ·  RB attack  ·  RT heavy  ·  LB transform  ·  X flask  ·  R3 lock on  ·  Back hitboxes", 14, Color(0.85, 0.82, 0.75, 0.6))
+	hints = _label("WASD move  ·  Space roll / backstep (hold: sprint)  ·  LMB attack  ·  Shift+LMB heavy (hold to charge)  ·  RMB / F transform  ·  R flask  ·  MMB / Q lock on  ·  Esc pause\n"
+		+ "Pad: stick move  ·  B roll (hold: sprint)  ·  RB attack  ·  RT heavy  ·  LB transform  ·  X flask  ·  R3 lock on  ·  Start pause", 14, Color(0.85, 0.82, 0.75, 0.6))
 	root.add_child(hints)
-	_build_loadout(root)
+	Game.settings_changed.connect(_apply_settings)
+	_apply_settings()
 
 	player.health_changed.connect(hp_bar.set_values)
 	player.stamina_changed.connect(st_bar.set_values)
@@ -131,78 +129,8 @@ func _set_weapon(weapon: StringName, form: StringName) -> void:
 	weapon_label.text = f.name + ("  ·  two-handed" if f.two_handed else "")
 
 
-# ------------------------------------------------------------------ loadout screen
-
-func _build_loadout(root: Control) -> void:
-	loadout = ColorRect.new()
-	loadout.color = Color(0.03, 0.025, 0.025, 0.78)
-	loadout.set_anchors_preset(Control.PRESET_FULL_RECT)
-	loadout.visible = false
-	root.add_child(loadout)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	loadout.add_child(center)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	col.custom_minimum_size = Vector2(640, 0)
-	center.add_child(col)
-	var title := _label("Choose your weapon", 40, Color(0.93, 0.89, 0.8), _serif)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
-	for i in WeaponData.ORDER.size():
-		var w: Dictionary = WeaponData.WEAPONS[WeaponData.ORDER[i]]
-		var forms: Array = w.forms
-		var b := Button.new()
-		b.text = "%d   %s\n      %s  ⇄  %s\n      %s" % [i + 1, w.name, WeaponData.FORMS[forms[0]].name,
-			WeaponData.FORMS[forms[1]].name, w.blurb]
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(640, 96)
-		b.add_theme_font_size_override("font_size", 17)
-		for state_name in ["normal", "hover", "pressed", "focus"]:
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(0.12, 0.1, 0.09, 0.95) if state_name == "normal" else Color(0.22, 0.17, 0.12, 0.98)
-			sb.border_color = Color(0.85, 0.65, 0.35) if state_name in ["focus", "hover"] else Color(0.4, 0.35, 0.3)
-			sb.set_border_width_all(2)
-			sb.set_content_margin_all(12)
-			b.add_theme_stylebox_override(state_name, sb)
-		b.add_theme_color_override("font_color", Color(0.85, 0.82, 0.75))
-		b.add_theme_color_override("font_focus_color", Color(1.0, 0.92, 0.75))
-		b.add_theme_color_override("font_hover_color", Color(1.0, 0.92, 0.75))
-		b.pressed.connect(_choose.bind(i))
-		col.add_child(b)
-		_loadout_buttons.append(b)
-	var help := _label("W / S or arrows to choose  ·  Enter, Space or click to fight  ·  pad: D-pad, A", 15,
-		Color(0.85, 0.82, 0.75, 0.7))
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(help)
-
-
-func show_loadout(selected: int) -> void:
-	loadout.visible = true
-	_loadout_buttons[clampi(selected, 0, _loadout_buttons.size() - 1)].grab_focus()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not loadout.visible:
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var n: int = event.physical_keycode - KEY_1
-		if n >= 0 and n < _loadout_buttons.size():
-			_choose(n)
-			get_viewport().set_input_as_handled()
-			return
-	var focused := _loadout_buttons.find(get_viewport().gui_get_focus_owner())
-	if event.is_action_pressed("move_back") and focused >= 0:
-		_loadout_buttons[(focused + 1) % _loadout_buttons.size()].grab_focus()
-	elif event.is_action_pressed("move_forward") and focused >= 0:
-		_loadout_buttons[(focused - 1 + _loadout_buttons.size()) % _loadout_buttons.size()].grab_focus()
-
-
-func _choose(index: int) -> void:
-	if not loadout.visible:
-		return
-	loadout.visible = false
-	loadout_chosen.emit(index)
+func _apply_settings() -> void:
+	hints.visible = Game.settings.show_hints
 
 
 func _layout() -> void:
@@ -246,15 +174,16 @@ func _on_boss_awake() -> void:
 
 
 func _on_player_died() -> void:
-	_banner("YOU DIED", Color(0.72, 0.08, 0.06), 1.0)
+	_banner("YOU DIED", Color(0.72, 0.08, 0.06), 1.0, &"you_died")
 
 
 func _on_boss_died() -> void:
-	_banner("GREAT ENEMY FELLED", Color(0.92, 0.78, 0.42), 1.4)
+	_banner("GREAT ENEMY FELLED", Color(0.92, 0.78, 0.42), 1.4, &"victory")
 
 
-func _banner(text: String, color: Color, delay: float) -> void:
+func _banner(text: String, color: Color, delay: float, sound: StringName) -> void:
 	await get_tree().create_timer(delay).timeout
+	Sfx.play(sound, null, -2.0, 0.0)
 	banner_label.text = text
 	banner_label.add_theme_color_override("font_color", color)
 	banner.visible = true

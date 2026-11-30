@@ -1,17 +1,21 @@
-# Soulslike Prototype
+# Darkbloodsouls Ring
 
-A Godot 4.7 boss-fight prototype: a knight against the Mossbound Colossus, a stone golem.
+A Godot 4.7 soulslike boss-fight prototype: a knight against the Mossbound Colossus, a stone golem.
 It has trick weapons with two forms each in the style of Bloodborne, and rally: hit back quickly to
 win back health you just lost. It also has rolling and backstepping with invincibility frames, lock-on,
 stamina, chargeable heavy attacks, a healing flask, and a poise meter that drops the boss to one knee
-so you can land a critical hit.
+so you can land a critical hit. It has a title screen, pause and settings menus, synthesised sound
+effects, weapon trails and hit effects, and a whip that curls as it swings.
+
+Working on it with Claude Code? See [CLAUDE.md](CLAUDE.md) for the workflow and the gotchas.
 
 ![Screenshots](docs/screenshots.png)
 
 ## Running it
 
-Open `project.godot` in Godot 4.7 (or newer 4.x) and press F5. Pick a weapon, then fight. To make a
-standalone build, use Project → Export (install the export templates when Godot asks).
+Open `project.godot` in Godot 4.7 (or newer 4.x) and press F5. From the title screen choose **Fight**,
+pick a weapon, and the fight starts. To make a standalone build, use Project → Export (install the export
+templates when Godot asks).
 
 ## Controls
 
@@ -25,11 +29,33 @@ standalone build, use Project → Export (install the export templates when Godo
 | Transform weapon | Right click or F (mid-combo: transform attack) | LB |
 | Drink from flask | R | X |
 | Lock on | Middle click or Q | R3 |
+| Pause | Esc | Start |
 | Show hitboxes | F1 | Back |
-| Free the mouse | Esc | |
 
-On the loadout screen, pick with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a
-click or A. Retrying brings it back with your last pick selected.
+## Menus and settings
+
+- **Title screen:** the camera circles the arena. Its buttons are Fight, Settings, Controls and Quit.
+- **Loadout:** pick a weapon with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a click or A.
+  Retrying after a death or a win comes straight back here with your last pick selected.
+- **Pause** (Esc / Start, or switching to another window): Resume, Settings, Controls, Restart fight, Quit to title, Quit game.
+- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master and effects volume, fullscreen,
+  and whether the control hints show. They're saved to `user://settings.cfg`.
+
+Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepad.
+
+## Sound and effects
+
+- **Sounds:** every sound is synthesised by `tools/make_sounds.py`, 40 files across 26 sounds with variants.
+  That covers swings (light, heavy, whip), stone impacts, footsteps for both characters, the golem's roar,
+  grinding windups, slam boom and death, rolls, the transform click, the flask, rally, the critical hit,
+  the death and victory stings, and menu clicks. In-world sounds are positional.
+- **Effects:**
+  - Weapons leave a fading trail while they can hit.
+  - Hits on the golem throw stone chips and sparks; hits on the knight throw blood.
+  - A critical hit adds a big spray and a flash of light.
+- **The whip** is a simulated chain of blades that trails behind and curls through each lash. Its hitbox
+  stays a straight line along its full reach, so the curl is only visual.
+- **Locked-on movement:** the knight strafes sideways and walks backwards, in one- and two-handed versions.
 
 ## Trick weapons
 
@@ -109,14 +135,21 @@ scripts/golem.gd        AI, attacks, poise and stagger, bone-attached hit/hurtbo
 scripts/hitbox.gd       damaging volume: on for active frames, one hit per target, checks in-between positions on fast swings
 scripts/hurtbox.gd      hittable volume that forwards hits to its owner's take_hit()
 scripts/camera_rig.gd   orbit and lock-on camera with a spring arm
-scripts/hud.gd          bars (rally in orange), flasks, weapon, boss bar, reticle, banners, the loadout screen
-scripts/main.gd         builds the arena ring, runs the loadout-then-fight flow and retries
+scripts/hud.gd          bars (rally in orange), flasks, weapon, boss bar, reticle, banners
+scripts/menus.gd        title, loadout, pause, settings and controls screens
+scripts/main.gd         builds the arena ring; runs title → loadout → fight, pause and retries
+scripts/sfx.gd          plays sound effects, positional or flat, on the SFX bus (autoload "Sfx")
+scripts/fx.gd           hit bursts: stone chips and sparks, blood, the critical flash
+scripts/weapon_trail.gd the ribbon behind a swinging weapon
+scripts/whip_rope.gd    the whip's simulated chain
 scripts/inputs.gd       every input binding, registered in code
-scripts/game.gd         hit-stop, camera shake, debug-box toggle, the chosen weapon (autoload)
+scripts/game.gd         settings (saved), hit-stop, camera shake, debug boxes, the chosen weapon (autoload)
 scripts/model_util.gd   switches on the vertex colours the Blender models use
 assets/knight/          knight.glb and the Blender script that builds, rigs and animates it
 assets/weapons/         weapons.glb (all eight forms) and its Blender script
 assets/golem/           golem.glb and its Blender script (plus render.py for previews)
+assets/sfx/             the generated sound effects
+tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
 tests/                  headless combat test and a screenshot script
 ```
 
@@ -128,19 +161,21 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 46 checks:
+The test runs 61 checks:
 - **Dodging:** well-timed and early rolls, the backstep.
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
   transform attacks, the whip out-reaching the cane, heavy and charged heavy damage.
 - **Rally:** gaining it, winning it back, draining, being replaced.
+- **Polish:** every sound loads, the weapon trail, the whip's curl, strafing and walking backwards.
+- **Menus:** settings saving to disk, title → loadout → fight, and pause, back and resume.
 - **Everything else:** the flask, stamina rules, the golem's poise break and the critical hit, lock-on, one hit per attack,
   and death.
 
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.
 
-`res://tests/shots.tscn -- <folder>` renders the loadout screen, each weapon form mid-swing, and rally. It
-needs a display, not `--headless`.
+`res://tests/shots.tscn -- <folder>` renders the menus, a weapon trail with hit sparks, the whip mid-lash,
+strafing, the critical hit and the pause menu. It needs a display, not `--headless` (see CLAUDE.md).
 
 ## Rebuilding the models
 
@@ -160,7 +195,6 @@ If you change an animation's timing, update its marks in `WeaponData.ANIM_MARKS`
 
 ## Not done yet
 
-- No strafe or walk-back animations: while locked on, the knight plays its run cycle in whatever direction it moves.
-- The whip is rigid. It doesn't curl.
-- No sound, menus beyond the loadout, or checkpoint.
-- The golem has two attacks.
+- No music, no key rebinding, and no checkpoint or fog gate.
+- The golem has two attacks and one phase.
+- Strafing has no diagonal blend: it picks the closest of forward, back, left and right.

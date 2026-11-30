@@ -565,6 +565,38 @@ tf2 = merge(BASE, {"chest": {"rot": (4, 0, -5)},
                    "upper_arm.R": {"rot": (-40, 15, 0)}, "forearm.R": {"rot": (-70, 0, 0)}, "hand.R": {"rot": (50, 0, 0)}})
 make_action("Transform", [(0, BASE), (6, tf1), (9, tf2, "BACK", "EASE_OUT"), (15, BASE)])
 
+# ================================================================ strafing (lock-on)
+# Sidestep cycle to the left (20 frames): left foot steps out, the right foot follows.
+# Walking backwards is the run cycle played in reverse, so it needs no animation.
+STRAFE_LEGS = [
+    {"hips": {"loc": (0, 0, -0.07)},
+     "thigh.L": {"rot": (-6, -18, 0)}, "shin.L": {"rot": (10, 0, 0)}, "foot.L": {"rot": (-4, 18, 0)},
+     "thigh.R": {"rot": (4, 10, 0)}, "shin.R": {"rot": (8, 0, 0)}, "foot.R": {"rot": (-12, -10, 0)}},
+    {"hips": {"loc": (0, 0, -0.03)},
+     "thigh.L": {"rot": (-6, -10, 0)}, "shin.L": {"rot": (12, 0, 0)}, "foot.L": {"rot": (-6, 10, 0)},
+     "thigh.R": {"rot": (-22, -4, 0)}, "shin.R": {"rot": (45, 0, 0)}, "foot.R": {"rot": (-23, 4, 0)}},
+    {"hips": {"loc": (0, 0, -0.03)},
+     "thigh.L": {"rot": (-6, -4, 0)}, "shin.L": {"rot": (10, 0, 0)}, "foot.L": {"rot": (-4, 4, 0)},
+     "thigh.R": {"rot": (4, -4, 0)}, "shin.R": {"rot": (8, 0, 0)}, "foot.R": {"rot": (-12, 4, 0)}},
+    {"hips": {"loc": (0, 0, -0.01)},
+     "thigh.L": {"rot": (-20, -22, 0)}, "shin.L": {"rot": (40, 0, 0)}, "foot.L": {"rot": (-20, 22, 0)},
+     "thigh.R": {"rot": (4, 2, 0)}, "shin.R": {"rot": (8, 0, 0)}, "foot.R": {"rot": (-12, -2, 0)}},
+]
+
+def upper_body(stance):
+    return {k: v for k, v in stance.items() if not k.startswith(("hips", "thigh", "shin", "foot"))}
+
+def strafe(name, stance, right):
+    legs = [flip(l) if right else l for l in STRAFE_LEGS]
+    frames = [0, 5, 10, 15, 20]
+    poses = [merge(upper_body(stance), l) for l in legs + [legs[0]]]
+    make_action(name, list(zip(frames, poses)))
+
+strafe("StrafeL", BASE, False)
+strafe("StrafeR", BASE, True)
+strafe("TwoH_StrafeL", TWO, False)
+strafe("TwoH_StrafeR", TWO, True)
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export

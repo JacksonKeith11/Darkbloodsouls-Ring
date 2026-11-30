@@ -42,9 +42,9 @@ func _ready() -> void:
 	# debug: show hit/hurtboxes
 	_keys("debug_boxes", [KEY_F1])
 	_button("debug_boxes", JOY_BUTTON_BACK)
-	# free the mouse
-	_keys("release_mouse", [KEY_ESCAPE])
-	_button("release_mouse", JOY_BUTTON_START)
+	# pause menu
+	_keys("pause", [KEY_ESCAPE])
+	_button("pause", JOY_BUTTON_START)
 
 
 func _ensure(action: StringName) -> void:

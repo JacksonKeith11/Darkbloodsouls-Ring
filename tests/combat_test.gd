@@ -11,7 +11,7 @@ var failures := 0
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
-	main.show_loadout = false
+	main.start_menus = false
 	add_child(main)
 	player = main.get_node("Player")
 	golem = main.get_node("Golem")
@@ -204,6 +204,84 @@ func _ready() -> void:
 	golem.start_attack(&"Slam")
 	await _seconds(2.2)
 	_check(player.state == Player.State.DEAD and player.rally == 0.0, "enough damage kills the player")
+
+	# --- sound, effects and animation polish
+	var missing_sfx := []
+	for key in Sfx.SOUNDS:
+		if not Sfx.has_sound(key):
+			missing_sfx.append(key)
+	_check(missing_sfx.is_empty(), "all %d sound effects load %s" % [Sfx.SOUNDS.size(), "" if missing_sfx.is_empty() else str(missing_sfx)])
+
+	await _reset(2.0, &"holy_sword")
+	player.request(&"attack")
+	var trail_max := 0
+	for i in 40:
+		await _frames(1)
+		trail_max = maxi(trail_max, player.trail.sample_count())
+	_check(trail_max >= 3, "the weapon leaves a trail while it can hit (%d samples)" % trail_max)
+
+	await _reset(3.0, &"threaded_cane", 1)
+	_check(player.whip_rope.visible, "the whip shows its cord")
+	await _frames(10)
+	player.request(&"attack")
+	var curl := 0.0
+	for i in 50:
+		await _frames(1)
+		curl = maxf(curl, player.whip_rope.tip_offset_from_straight())
+	_check(curl > 0.3, "the cord trails and curls during a lash (%.2f m off straight)" % curl)
+	await _reset(3.0, &"threaded_cane")
+	_check(not player.whip_rope.visible, "the cord hides with the cane")
+
+	await _reset(5.0)
+	player.toggle_lock()
+	Input.action_press("move_left")
+	await _seconds(0.4)
+	_check(player._anim_name == &"StrafeL", "moving sideways while locked on strafes (%s)" % player._anim_name)
+	Input.action_release("move_left")
+	Input.action_press("move_back")
+	await _seconds(0.4)
+	_check(player._anim_name == &"Run<", "backing away while locked on walks backwards (%s)" % player._anim_name)
+	Input.action_release("move_back")
+	player.toggle_lock()
+	await _reset(5.0, &"saw_cleaver", 1)
+	player.toggle_lock()
+	Input.action_press("move_right")
+	await _seconds(0.4)
+	_check(player._anim_name == &"TwoH_StrafeR", "two-handed forms strafe two-handed (%s)" % player._anim_name)
+	Input.action_release("move_right")
+	player.toggle_lock()
+
+	# --- settings and menus
+	var old: float = Game.settings.mouse_sensitivity
+	Game.set_setting("mouse_sensitivity", 1.7)
+	var cfg := ConfigFile.new()
+	cfg.load(Game.SETTINGS_PATH)
+	_check(is_equal_approx(cfg.get_value("settings", "mouse_sensitivity", 0.0), 1.7), "settings save to disk")
+	Game.set_setting("mouse_sensitivity", old)
+
+	main.queue_free()
+	await _frames(3)
+	Game.skip_title = false
+	var m2 = load("res://scenes/main.tscn").instantiate()
+	add_child(m2)
+	await _frames(5)
+	var menus = m2.get_node("Menus")
+	_check(menus.current() == &"title" and not m2.player.input_enabled and m2.camera_rig.cinematic,
+		"a new game opens on the title screen with the camera circling")
+	menus.start_pressed.emit()
+	await _frames(2)
+	_check(menus.current() == &"loadout", "Fight opens the loadout")
+	menus._choose_weapon(2)
+	await _seconds(0.3)
+	_check(m2.phase == m2.Phase.FIGHT and m2.player.input_enabled and m2.player.weapon == &"threaded_cane",
+		"picking a weapon starts the fight with it")
+	m2.pause()
+	_check(get_tree().paused and menus.current() == &"pause", "pause stops the game and opens the pause menu")
+	menus.show_screen(&"settings")
+	menus.back()
+	_check(menus.current() == &"pause", "back from settings returns to the pause menu")
+	m2.resume()
+	_check(not get_tree().paused and not menus.is_open(), "resume closes it")
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)

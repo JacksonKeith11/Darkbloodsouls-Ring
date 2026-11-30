@@ -45,12 +45,12 @@ var attacks := {
 	&"Slam": {
 		"range": Vector2(0.0, 5.2), "track_until": 30, "track_rate": 2.4, "weight": 1.0,
 		"windows": {&"fist_l": Vector2(44, 50), &"fist_r": Vector2(44, 50), &"shockwave": Vector2(46, 50)},
-		"impact": 46,
+		"impact": 46, "whoosh": 41,
 	},
 	&"Sweep": {
 		"range": Vector2(0.0, 4.2), "track_until": 26, "track_rate": 2.6, "weight": 1.0,
 		"windows": {&"hand_r": Vector2(33, 44), &"forearm_r": Vector2(33, 44)},
-		"impact": -1,
+		"impact": -1, "whoosh": 33,
 	},
 }
 
@@ -86,6 +86,8 @@ var hurtboxes: Array[Hurtbox] = []
 var _current := &""
 var _attack_token := 0
 var _impact_done := false
+var _whooshed := false
+var _last_step_half := -1
 var _recover_for := 1.0
 var _last_attack := &""
 var _repeats := 0
@@ -217,6 +219,7 @@ func _enter(next: State) -> void:
 
 
 func _awaken() -> void:
+	Sfx.play(&"golem_roar", self, 2.0, 0.03)
 	_enter(State.CHASE)
 	awakened.emit()
 
@@ -240,6 +243,7 @@ func _chase(delta: float) -> void:
 		velocity.x = fwd.x * pace
 		velocity.z = fwd.z * pace
 		_play(&"Walk")
+		_footsteps()
 	else:
 		_stop()
 		_play(&"Walk" if angle > 0.35 else &"Idle")
@@ -281,6 +285,8 @@ func start_attack(attack_name: StringName) -> void:
 		hb.token = _attack_token
 		hb.active = false
 	_impact_done = false
+	_whooshed = false
+	Sfx.play(&"golem_grind", self, -3.0)
 	anim.play(attack_name, 0.15)
 	anim.seek(0.0, true)
 	_stop()
@@ -296,6 +302,9 @@ func _attack(delta: float) -> void:
 	for key in hitboxes:
 		var w: Vector2 = a.windows.get(key, Vector2(-1, -1))
 		hitboxes[key].active = frame >= w.x and frame < w.y
+	if not _whooshed and frame >= a.whoosh:
+		_whooshed = true
+		Sfx.play(&"golem_sweep", self, 0.0, 0.05)
 	if a.impact >= 0 and not _impact_done and frame >= a.impact:
 		_impact_done = true
 		_on_impact()
@@ -313,6 +322,7 @@ func _on_impact() -> void:
 	at.y = 0.05
 	var dist := player.global_position.distance_to(at) if player else 10.0
 	Game.shake(clampf(0.9 - dist * 0.07, 0.15, 0.9))
+	Sfx.play(&"slam_impact", at, 3.0, 0.03)
 	_dust(at)
 
 
@@ -379,6 +389,7 @@ func _break_poise() -> void:
 	_in_critical = false
 	anim.play(&"Stagger", 0.1)
 	anim.seek(0.0, true)
+	Sfx.play(&"poise_break", self, 2.0)
 	_enter(State.STAGGERED)
 	Game.shake(0.5)
 	poise_broken.emit()
@@ -436,6 +447,7 @@ func _die() -> void:
 	for hu in hurtboxes:
 		hu.set_deferred("monitorable", false)
 	remove_from_group("lock_target")
+	Sfx.play(&"golem_death", self, 3.0, 0.0)
 	anim.pause()
 	var t := create_tween().set_parallel()
 	t.tween_property(model, "rotation:x", deg_to_rad(-22.0), 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -483,6 +495,18 @@ func _turn_toward(to: Vector3, rate: float, delta: float) -> void:
 func _stop() -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
+
+
+## A heavy footfall on each half of the walk cycle.
+func _footsteps() -> void:
+	var length := anim.current_animation_length
+	if length <= 0.0:
+		return
+	var half := int(anim.current_animation_position / length * 2.0) % 2
+	if _last_step_half != -1 and half != _last_step_half:
+		Sfx.play(&"golem_step", self, -2.0, 0.08)
+		Game.shake(0.06)
+	_last_step_half = half
 
 
 func _play(anim_name: StringName) -> void:

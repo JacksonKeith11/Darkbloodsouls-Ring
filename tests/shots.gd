@@ -1,55 +1,94 @@
 extends Node
 ## Renders screenshots (needs a display, not --headless):
 ##   godot --fixed-fps 60 res://tests/shots.tscn -- OUT_DIR
-## The loadout screen, each trick weapon in both forms mid-swing, rally on the health bar,
-## and the critical hit.
+## The menus, weapon trails, the whip's cord, hit sparks, rally and the critical hit.
 var out := "user://"
 var p: Player
 var g: Golem
 var main: Node3D
+var menus: Node
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]
+	Game.skip_title = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	p = main.get_node("Player")
 	g = main.get_node("Golem")
-	await _f(30)
-	await _shot("01_loadout")
-	main.get_node("HUD")._choose(0)
+	menus = main.get_node("Menus")
+	await _f(90)
+	await _shot("01_title")
+	menus.show_screen(&"settings")
+	await _f(5)
+	await _shot("02_settings")
+	menus.show_screen(&"controls")
+	await _f(5)
+	await _shot("03_controls")
+	menus.back()
+	menus.back()
+	menus.start_pressed.emit()
+	await _f(5)
+	await _shot("04_loadout")
+	menus._choose_weapon(1)
 	g.ai_enabled = false
-	await _f(20)
-
-	var n := 2
-	for w in WeaponData.ORDER:
-		for f in 2:
-			_place(2.6, 1.6)
-			p.equip(w)
-			if f == 1:
-				p._set_form(1)
-			await _f(30)
-			p.request(&"attack" if f == 0 else &"heavy")
-			var m: Dictionary = p.form_data().light[0] if f == 0 else p.form_data().heavy
-			await _f(int((m.windup + m.active * 0.5) * 60))
-			n += 1
-			await _shot("%02d_%s" % [n, p.form])
-			await _f(80)
-
-	# rally: take a hit, then the orange segment shows on the health bar
-	_place(2.6, 0.0)
-	p.equip(&"saw_cleaver")
-	await _f(20)
-	g.start_attack(&"Sweep")
-	await _f(int(1.6 * 60))
-	await _shot("11_rally")
-	await _f(60)
-	p.request(&"attack")
 	await _f(30)
-	await _shot("12_rally_regained")
+
+	# trail on a sword slash
+	_place(2.6, 1.4)
+	await _f(30)
+	p._set_form(0)
+	p.request(&"heavy")
+	await _f(int((0.45 + 0.12) * 60))
+	await _shot("05_trail_sparks")
+	await _f(80)
+
+	# whip mid-lash
+	_place(3.4, 1.8)
+	p.equip(&"threaded_cane")
+	p._set_form(1)
+	await _f(30)
+	p.request(&"attack")
+	await _f(int(0.32 * 60))
+	await _shot("06_whip_lash")
+	await _f(70)
+
+	# strafing while locked on
+	_place(4.5, 0.0)
+	p.equip(&"hunter_axe")
+	p._set_form(1)
+	p.toggle_lock()
+	Input.action_press("move_left")
+	await _f(40)
+	await _shot("07_strafe")
+	Input.action_release("move_left")
+	p.toggle_lock()
+	await _f(30)
+
+	# rally then the critical hit
+	_place(2.0, 0.0)
+	p.equip(&"holy_sword")
+	p._set_form(1)
+	p.health = 60.0
+	p.rally = 40.0
+	p._rally_wait = 99.0
+	p.health_changed.emit(p.health, p.max_health)
+	p.rally_changed.emit(p.rally)
+	for i in 2:
+		p.stamina = p.max_stamina
+		p.request(&"heavy")
+		await _f(100)
+	await _f(40)
+	p.request(&"attack")
+	await _f(int(0.47 * 60))
+	await _shot("08_critical")
 	await _f(60)
+	main.pause()
+	await _f(5)
+	await _shot("09_pause")
+	get_tree().paused = false
 	get_tree().quit()
 
 
@@ -59,6 +98,7 @@ func _place(dist: float, side: float) -> void:
 	g._recover_for = 999.0
 	g.rotation.y = PI
 	g.health = g.max_health
+	g.poise = g.max_poise
 	p.health = p.max_health
 	p.rally = 0.0
 	p.rally_changed.emit(0.0)

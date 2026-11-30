@@ -139,6 +139,10 @@ var _crit_target: Node3D
 var _crit_dealt := false
 var _anim_name := &""
 var _meshes := {}
+var _last_step_half := -1
+var _swing_sounded := false
+var trail: WeaponTrail
+var whip_rope: WhipRope
 
 @onready var model: Node3D = $Model
 @onready var skeleton: Skeleton3D = $Model.find_children("*", "Skeleton3D", true, false)[0]
@@ -154,7 +158,7 @@ func _ready() -> void:
 	flasks = max_flasks
 	ModelUtil.use_vertex_colours(model)
 	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
-	for loop_name in [&"Idle", &"Run", &"TwoH_Idle", &"TwoH_Run"]:
+	for loop_name in [&"Idle", &"Run", &"TwoH_Idle", &"TwoH_Run", &"StrafeL", &"StrafeR", &"TwoH_StrafeL", &"TwoH_StrafeR"]:
 		anim.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
 	_build_weapon_slot()
 	equip(WeaponData.ORDER[clampi(Game.weapon_index, 0, WeaponData.ORDER.size() - 1)])
@@ -191,6 +195,15 @@ func _build_weapon_slot() -> void:
 	attach.add_child(sword_hitbox)
 	sword_hitbox.landed.connect(_on_hit_landed)
 
+	trail = WeaponTrail.new()
+	trail.name = "WeaponTrail"
+	add_child(trail)
+	whip_rope = WhipRope.new()
+	whip_rope.name = "WhipRope"
+	whip_rope.anchor = attach
+	whip_rope.visible = false
+	add_child(whip_rope)
+
 
 ## Pick up a weapon (from WeaponData.WEAPONS), in its normal form.
 func equip(weapon_id: StringName) -> void:
@@ -208,6 +221,8 @@ func _set_form(index: int) -> void:
 	var hb: Array = f.hitbox
 	_hitbox_shape.size = Vector3(hb[2], hb[1], hb[2])
 	sword_hitbox.position = Vector3(0, hb[0], 0)  # the grip bone runs along the weapon
+	whip_rope.visible = form == &"whip"
+	whip_rope._points.clear()  # straighten it next frame
 	_combo = 0
 	weapon_changed.emit(weapon, form)
 
@@ -251,6 +266,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= gravity * delta
 	move_and_slide()
+
+	# the trail follows the blade's edge while it can hit (the whip's cord shows its own motion)
+	trail.emitting = sword_hitbox.active and form != &"whip"
+	if trail.emitting:
+		var half := _hitbox_shape.size.y * 0.5
+		var t := sword_hitbox.global_transform
+		trail.add_sample(t * Vector3(0, -half, 0), t * Vector3(0, half, 0))
 
 
 # ------------------------------------------------------------------ input
@@ -343,6 +365,7 @@ func _try_actions(allow_roll: bool, allow_attack: bool, in_combo := false) -> bo
 				# transform attack: switch form and swing in one motion
 				_buffered = &""
 				_set_form(form_index + 1)
+				Sfx.play(&"transform", self)
 				_start_attack(form_data().transform_attack)
 				return true
 			if not in_combo and allow_attack:
@@ -399,12 +422,35 @@ func _rally_from(dealt: float, multiplier: float) -> void:
 	var regained := minf(rally, dealt * rally_ratio * multiplier)
 	health = minf(health + regained, max_health)
 	rally -= regained
+	if regained > 0.5:
+		Sfx.play(&"rally", null, -12.0)
 	health_changed.emit(health, max_health)
 	rally_changed.emit(rally)
 
 
 func _on_hit_landed(hurt: Hurtbox) -> void:
-	_rally_from(sword_hitbox.damage * hurt.damage_multiplier, form_data().rally)
+	var dealt := sword_hitbox.damage * hurt.damage_multiplier
+	_rally_from(dealt, form_data().rally)
+	Sfx.play(&"hit_stone_heavy" if dealt >= 80.0 else &"hit_stone", hurt)
+	var at := _contact_point(hurt)
+	Fx.burst(get_tree().current_scene, at, &"stone", (global_position - at).normalized() + Vector3.UP)
+
+
+## Where the weapon meets a hurtbox: the closest point on the blade to the hurtbox's
+## centre, pulled onto its surface.
+func _contact_point(hurt: Hurtbox) -> Vector3:
+	var t := sword_hitbox.global_transform
+	var half := _hitbox_shape.size.y * 0.5
+	var a := t * Vector3(0, -half, 0)
+	var ab := t * Vector3(0, half, 0) - a
+	var c := hurt.global_position
+	var p := a + ab * clampf((c - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+	var r := 0.4
+	for child in hurt.get_children():
+		if child is CollisionShape3D and (child.shape is SphereShape3D or child.shape is CapsuleShape3D):
+			r = child.shape.radius
+	var d := p - c
+	return c + d.normalized() * minf(r, d.length()) if d.length() > 0.001 else c
 
 
 # ------------------------------------------------------------------ states
@@ -433,16 +479,41 @@ func _state_move(delta: float) -> void:
 	elif input.length() > 0.1:
 		_face_toward(input, delta)
 
-	var two: bool = form_data().two_handed
-	if hv.length() > 0.4:
-		_play(&"TwoH_Run" if two else &"Run")
-		anim.speed_scale = clampf(hv.length() / run_speed, 0.5, 1.6)
+	_locomotion(hv, sprint)
+
+
+## Idle, run, or, while locked on, strafe and walk backwards (the run cycle reversed);
+## with a footstep on each half of the cycle.
+func _locomotion(hv: Vector3, sprint: bool) -> void:
+	var prefix := "TwoH_" if form_data().two_handed else ""
+	var speed := hv.length()
+	if speed <= 0.4:
+		_play(StringName(prefix + "Idle"))
+		_last_step_half = -1
+		return
+	var local := model.global_basis.inverse() * hv
+	var fwd := -local.z
+	var side := local.x
+	if lock_target and not sprint and absf(side) > absf(fwd) * 1.1:
+		_play(StringName(prefix + ("StrafeR" if side > 0.0 else "StrafeL")))
+		anim.speed_scale = clampf(speed / 1.6, 0.6, 2.4)
+	elif lock_target and not sprint and fwd < 0.0:
+		_play(StringName(prefix + "Run"), true)
+		anim.speed_scale = clampf(speed / run_speed, 0.5, 1.6)
 	else:
-		_play(&"TwoH_Idle" if two else &"Idle")
+		_play(StringName(prefix + "Run"))
+		anim.speed_scale = clampf(speed / run_speed, 0.5, 1.6)
+	var length := anim.current_animation_length
+	if length > 0.0:
+		var half := int(anim.current_animation_position / length * 2.0) % 2
+		if _last_step_half != -1 and half != _last_step_half:
+			Sfx.play(&"footstep", self, -4.0 if sprint else -9.0, 0.1)
+		_last_step_half = half
 
 
 func _start_roll() -> void:
 	_spend(roll_cost)
+	Sfx.play(&"roll", self, -3.0)
 	_move_dir = _move_input().normalized()
 	model.rotation.y = atan2(-_move_dir.x, -_move_dir.z)
 	sword_hitbox.active = false
@@ -461,6 +532,7 @@ func _state_roll(_delta: float) -> void:
 
 func _start_backstep() -> void:
 	_spend(backstep_cost)
+	Sfx.play(&"roll", self, -7.0)
 	_move_dir = -_facing()
 	sword_hitbox.active = false
 	_enter(State.BACKSTEP)
@@ -489,6 +561,7 @@ func _travel(dir: Vector3, distance: float, move_time: float) -> void:
 func _start_attack(m: Dictionary) -> void:
 	_spend(m.cost)
 	_move = m
+	_swing_sounded = false
 	_charge = 0.0
 	_charging_done = m.charge <= 0.0
 	sword_hitbox.damage = m.damage
@@ -535,6 +608,10 @@ func _state_attack(delta: float) -> void:
 		_face_toward(lock_target.get_lock_point() - global_position, delta * 0.5)
 
 	sword_hitbox.active = not charging and t >= windup and t < active_to
+	if not _swing_sounded and not charging and t >= windup - 0.05:
+		_swing_sounded = true
+		var heavy: bool = m.cost >= 20.0 or form_data().two_handed
+		Sfx.play(&"swing_whip" if form == &"whip" else (&"swing_heavy" if heavy else &"swing_light"), self, -2.0)
 	if charging:
 		anim.speed_scale = 0.0
 	else:
@@ -567,6 +644,7 @@ func _state_transform(delta: float) -> void:
 	if not _swapped and state_time >= transform_swap_at:
 		_swapped = true
 		_set_form(form_index + 1)
+		Sfx.play(&"transform", self)
 	if state_time >= transform_time:
 		_enter(State.MOVE)
 
@@ -574,6 +652,7 @@ func _state_transform(delta: float) -> void:
 func _start_drink() -> void:
 	flasks -= 1
 	flasks_changed.emit(flasks)
+	Sfx.play(&"drink", self, -3.0)
 	_healed = false
 	_enter(State.DRINK)
 	_play(&"Drink")
@@ -589,6 +668,7 @@ func _state_drink(delta: float) -> void:
 	_sync(&"Drink", [drink_heal_at, drink_time], [0.533, 1.1])
 	if not _healed and state_time >= drink_heal_at:
 		_healed = true
+		Sfx.play(&"heal", null, -9.0)
 		health = minf(health + flask_heal, max_health)
 		rally = minf(rally, max_health - health)
 		health_changed.emit(health, max_health)
@@ -631,6 +711,8 @@ func _state_critical(delta: float) -> void:
 		_crit_dealt = true
 		_crit_target.receive_critical(critical_damage)
 		_rally_from(critical_damage, 1.0)
+		Sfx.play(&"critical", self, 2.0)
+		Fx.burst(get_tree().current_scene, _crit_target.get_lock_point(), &"crit", global_position - _crit_target.global_position + Vector3.UP)
 		Game.hit_stop(0.12)
 		Game.shake(0.5)
 	if state_time >= critical_time:
@@ -656,12 +738,16 @@ func _state_dead(delta: float) -> void:
 
 # ------------------------------------------------------------------ animation
 
-func _play(anim_name: StringName) -> void:
-	if _anim_name == anim_name:
+func _play(anim_name: StringName, backwards := false) -> void:
+	var key := StringName(String(anim_name) + ("<" if backwards else ""))
+	if _anim_name == key:
 		return
-	_anim_name = anim_name
+	_anim_name = key
 	anim.speed_scale = 1.0
-	anim.play(anim_name, BLEND)
+	if backwards:
+		anim.play_backwards(anim_name, BLEND)
+	else:
+		anim.play(anim_name, BLEND)
 
 
 ## Keep `anim_name` in step with the state: state_marks are times in the state, anim_marks
@@ -725,6 +811,10 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	_knockback = away * hitbox.knockback
 	sword_hitbox.active = false
 	model.rotation.y = atan2(away.x, away.z)  # turn to face the blow
+	Sfx.play(&"player_hurt", self)
+	if hitbox.stagger >= 2:
+		Sfx.play(&"knockdown", self, -2.0)
+	Fx.burst(get_tree().current_scene, global_position + Vector3(0, 1.2, 0) - away * 0.2, &"blood", away + Vector3.UP)
 	Game.hit_stop(0.08)
 	Game.shake(0.45 if hitbox.stagger >= 2 else 0.25)
 
