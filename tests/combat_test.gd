@@ -7,6 +7,9 @@ var main: Node3D
 var player: Player
 var golem: Golem
 var failures := 0
+## Where the golem starts. _reset() puts it back here: the free fight leaves it wherever its
+## (random) AI took it, and a check placed relative to it could end up past the arena wall.
+var golem_home: Vector3
 
 
 func _ready() -> void:
@@ -16,6 +19,7 @@ func _ready() -> void:
 	player = main.get_node("Player")
 	golem = main.get_node("Golem")
 	golem.ai_enabled = false
+	golem_home = golem.global_position
 	await _frames(5)
 
 	_check(golem.hurtboxes.size() == 9 and golem.hitboxes.size() == 11, "golem builds 9 hurtboxes and 11 hitboxes")
@@ -537,6 +541,30 @@ func _ready() -> void:
 	await _reset(3.0, &"threaded_cane")
 	_check(not player.whip_rope.visible, "the cord hides with the cane")
 
+	# --- secondary motion: the cape and the heads
+	await _reset(6.0)
+	var cape_idx: int = player.skeleton.find_bone("cape.1")
+	var cape_rest: Quaternion = player.skeleton.get_bone_rest(cape_idx).basis.get_rotation_quaternion()
+	var cape_swing := [0.0]
+	# a skeleton modifier's result can only be read while it's applied
+	var on_cape := func() -> void:
+		var q: Quaternion = player.skeleton.get_bone_pose_rotation(cape_idx)
+		cape_swing[0] = maxf(cape_swing[0], rad_to_deg(q.angle_to(cape_rest)))
+	player.cape.modification_processed.connect(on_cape)
+	Input.action_press("move_back")
+	await _seconds(0.7)
+	Input.action_release("move_back")
+	player.cape.modification_processed.disconnect(on_cape)
+	_check(cape_swing[0] > 8.0, "the cape swings as the knight runs (%.0f°)" % cape_swing[0])
+	await _reset(5.0)
+	_lock(true)
+	await _seconds(0.5)
+	_check(player.head_look.influence > 0.9 and golem.head_look.influence > 0.9,
+		"locked on, the knight's head turns to the golem, and the golem's follows the knight")
+	_lock(false)
+	await _seconds(0.5)
+	_check(player.head_look.influence < 0.1, "the knight's head turns back when the lock drops")
+
 	await _reset(5.0)
 	player.toggle_lock()
 	Input.action_press("move_left")
@@ -678,7 +706,11 @@ func _reset(distance: float, weapon_id := &"saw_cleaver", form := 0, behind := f
 	for hb in golem.hitboxes.values():
 		hb.active = false
 	golem.anim.play(&"Idle", 0.0)
+	golem.global_position = golem_home
+	golem.velocity = Vector3.ZERO
 	golem.rotation.y = PI
+	golem.model.position = Vector3.ZERO  # a hit's recoil may still be easing back
+	golem.reset_physics_interpolation()
 	golem.reset_fight()
 	player.equip(weapon_id)
 	if form == 1:

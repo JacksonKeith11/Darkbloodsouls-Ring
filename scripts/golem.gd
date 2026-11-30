@@ -199,6 +199,8 @@ var _flash_tween: Tween
 var _poise_wait := 0.0
 var _crit_taken := false
 var _in_critical := false
+var _recoil_tween: Tween
+var head_look: LookAtModifier3D
 var _glow_mats: Array[BaseMaterial3D] = []
 var _glow_base := 1.0
 var _core_light: OmniLight3D
@@ -217,11 +219,15 @@ func _ready() -> void:
 	anim.play(&"Idle")
 	ModelUtil.use_vertex_colours(model)
 	_build_boxes()
+	_build_head_look()
 	_find_glow()
 	_flash_mat = StandardMaterial3D.new()
 	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_flash_mat.albedo_color = Color(1, 0.95, 0.85, 0.0)
+	# additive: it adds warm light over the rock and keeps its shading (a blended overlay
+	# flattens the model into a silhouette under the dim arena light)
+	_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_flash_mat.albedo_color = Color(0.5, 0.3, 0.15, 0.0)
 	mesh.material_overlay = _flash_mat
 
 
@@ -276,6 +282,27 @@ func _build_boxes() -> void:
 	_core_light.omni_range = 5.0
 	_core_light.position = Vector3(0, 0.4, 0.7)  # in front of the chest (bone space faces the other way)
 	attach.call("chest").add_child(_core_light)
+
+
+## Its head follows the player (about head height) while it's awake and on its feet.
+func _build_head_look() -> void:
+	head_look = LookAtModifier3D.new()
+	head_look.name = "HeadLook"
+	skeleton.add_child(head_look)
+	head_look.bone_name = "head"
+	head_look.forward_axis = SkeletonModifier3D.BONE_AXIS_PLUS_Z  # the model faces +Z inside its 180° turn
+	head_look.primary_rotation_axis = Vector3.AXIS_Y
+	head_look.use_secondary_rotation = true
+	head_look.use_angle_limitation = true
+	head_look.symmetry_limitation = true
+	head_look.primary_limit_angle = deg_to_rad(50.0)
+	head_look.primary_damp_threshold = 0.6
+	head_look.secondary_limit_angle = deg_to_rad(25.0)
+	head_look.secondary_damp_threshold = 0.6
+	head_look.duration = 0.35
+	head_look.influence = 0.0
+	if player and player.head_point:
+		head_look.target_node = head_look.get_path_to(player.head_point)
 
 
 func _shape(radius: float, height: float) -> CollisionShape3D:
@@ -350,6 +377,8 @@ func _physics_process(delta: float) -> void:
 			poise = minf(poise + poise_regen * delta, max_poise)
 	if phase == 2 and state != State.ATTACK and state != State.DEAD:
 		_set_glow(2.2 + 0.4 * sin(_clock * 3.0))  # the core throbs in phase two
+	var look := 1.0 if state in [State.CHASE, State.RECOVER, State.ATTACK] and player and player.is_alive() else 0.0
+	head_look.influence = move_toward(head_look.influence, look, delta * 2.5)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	move_and_slide()
@@ -673,6 +702,7 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	health = maxf(health - hitbox.damage * hurt.damage_multiplier, 0.0)
 	health_changed.emit(health, max_health)
 	_flash()
+	_recoil(hitbox)
 	Game.hit_stop(0.05)
 	Game.shake(0.12)
 	if state == State.DORMANT:
@@ -769,10 +799,24 @@ func end_critical() -> void:
 		anim.seek(maxf(anim.current_animation_position, crit_window.y / FPS), true)
 
 
+## A small shove of the model away from the blow (it doesn't flinch, but it does feel it).
+func _recoil(hitbox: Hitbox) -> void:
+	var from := hitbox.source.global_position if hitbox.source else hitbox.global_position
+	var away := global_position - from
+	away.y = 0.0
+	if away.length() < 0.01:
+		return
+	if _recoil_tween:
+		_recoil_tween.kill()
+	model.position = global_basis.inverse() * away.normalized() * 0.07
+	_recoil_tween = create_tween()
+	_recoil_tween.tween_property(model, "position", Vector3.ZERO, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
 func _flash() -> void:
 	if _flash_tween:
 		_flash_tween.kill()
-	_flash_mat.albedo_color.a = 0.55
+	_flash_mat.albedo_color.a = 0.5
 	_flash_tween = create_tween()
 	_flash_tween.tween_property(_flash_mat, "albedo_color:a", 0.0, 0.15)
 

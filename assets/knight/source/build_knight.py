@@ -8,6 +8,8 @@ weapon grip, pointing along the weapon) and "flask" (child of hand.L, scaled to 
 except while drinking). Weapons are separate models (assets/weapons) that the game hangs
 on the "sword" bone; set PREVIEW_WEAPON=<form> to put one in the hand of the saved .blend.
 Two-handed poses place the left hand on the haft with a small IK solve ("_ik_left").
+A cape hangs from the chest on a chain of three bones (cape.1-3), the one part with blended
+weights; the actions leave it at rest and the game swings it with a spring-bone simulation.
 
 Animation timings match the defaults in scripts/player.gd (30 fps).
 """
@@ -32,6 +34,10 @@ BONES = {
     "head":  ((0, 0, 1.6),     (0, 0, 1.9),      "chest"),
     "sword": (tuple(GRIP), tuple(GRIP + SWORD_DIR * 0.95), "hand.R"),
     "flask": ((0.27, -0.1, 0.9), (0.27, -0.1, 1.0), "hand.L"),
+    # the cape: three links down the back, angled slightly away from the legs
+    "cape.1": ((0, 0.135, 1.56), (0, 0.165, 1.28), "chest"),
+    "cape.2": ((0, 0.165, 1.28), (0, 0.205, 1.0), "cape.1"),
+    "cape.3": ((0, 0.205, 1.0), (0, 0.245, 0.72), "cape.2"),
 }
 SIDE = {
     "shoulder":  ((0.08, 0, 1.52),  (0.2, 0, 1.52),      "chest"),
@@ -84,10 +90,15 @@ def material(name, emit=None):
 
 ARMOUR = material("Armour")
 GLOWM = material("FlaskGlow", emit=(1.0, 0.5, 0.12, 1))
+CLOTHM = material("Cloth")
+CLOTHM.use_backface_culling = False  # exported double-sided: the cape is a single sheet
+CLOTHM.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 0.0
+CLOTHM.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.9
 
 STEEL = (0.60, 0.62, 0.66)
 STEEL_D = (0.36, 0.38, 0.42)
 CLOTH = (0.48, 0.08, 0.07)
+CLOTH_D = (0.26, 0.05, 0.05)
 LEATHER = (0.26, 0.17, 0.11)
 GOLD = (0.78, 0.6, 0.24)
 DARK = (0.04, 0.04, 0.05)
@@ -116,12 +127,16 @@ def finish(bm, bone, color, mat=ARMOUR, smooth=False):
     vg.add(list(range(len(me.vertices))), 1.0, "REPLACE")
     parts.append(ob)
 
-def box(bone, center, size, color, rot=(0, 0, 0), taper=1.0, taper_bottom=1.0):
+def box(bone, center, size, color, rot=(0, 0, 0), taper=1.0, taper_bottom=1.0, bevel=True):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:
         k = taper if v.co.z > 0 else taper_bottom
         v.co = Vector((v.co.x * size[0] * k, v.co.y * size[1] * k, v.co.z * size[2]))
+    if bevel:
+        # a small chamfer on every edge catches the light like a rolled plate edge
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(0.012, min(size) * 0.18), segments=1,
+                        affect="EDGES", clamp_overlap=True)
     bmesh.ops.rotate(bm, verts=bm.verts[:], cent=(0, 0, 0),
                      matrix=Euler([math.radians(a) for a in rot]).to_matrix())
     bmesh.ops.translate(bm, verts=bm.verts[:], vec=Vector(center))
@@ -166,6 +181,10 @@ box("hips", (0, -0.112, 0.97), (0.06, 0.012, 0.05), GOLD)
 box("hips", (0, 0, 0.89), (0.36, 0.25, 0.1), STEEL_D, taper=1.0, taper_bottom=1.12)
 box("hips", (0, -0.15, 0.79), (0.14, 0.02, 0.24), CLOTH, rot=(-6, 0, 0))
 box("spine", (0, 0, 1.2), (0.3, 0.2, 0.2), STEEL_D, taper=1.12)
+# faulds: overlapping bands round the waist
+box("spine", (0, -0.004, 1.255), (0.345, 0.235, 0.045), STEEL)
+box("spine", (0, -0.004, 1.19), (0.335, 0.228, 0.045), STEEL)
+box("spine", (0, -0.004, 1.125), (0.325, 0.222, 0.045), STEEL)
 box("chest", (0, -0.005, 1.45), (0.4, 0.26, 0.28), STEEL, taper=1.1, taper_bottom=0.92)
 box("chest", (0, -0.142, 1.37), (0.2, 0.02, 0.24), CLOTH)
 box("chest", (0, -0.155, 1.41), (0.07, 0.01, 0.09), GOLD)
@@ -175,20 +194,94 @@ seg("head", (0, 0, 1.64), (0, 0, 1.88), 0.12, STEEL, taper=0.94)
 ball("head", (0, 0, 1.88), 0.113, STEEL, scale=(1, 1, 0.7))
 box("head", (0, -0.112, 1.79), (0.16, 0.02, 0.024), DARK)
 box("head", (0, -0.115, 1.73), (0.02, 0.015, 0.08), DARK)
-box("head", (0, 0.02, 1.98), (0.03, 0.24, 0.08), CLOTH)
+# helm details: a gold band, a brow ridge over the slit, and a swept-back crest
+seg("head", (0, 0, 1.655), (0, 0, 1.68), 0.127, GOLD)
+box("head", (0, -0.118, 1.815), (0.2, 0.024, 0.026), STEEL)
+box("head", (0, 0.0, 1.985), (0.03, 0.16, 0.07), CLOTH)
+box("head", (0, 0.1, 1.955), (0.028, 0.1, 0.07), CLOTH, rot=(-28, 0, 0))
+box("head", (0, 0.16, 1.9), (0.024, 0.07, 0.06), CLOTH_D, rot=(-55, 0, 0))
+# belt pouch and a scabbard-like tasset at the back
+box("hips", (0.16, -0.06, 0.95), (0.07, 0.05, 0.075), LEATHER)
+box("hips", (0, 0.13, 0.84), (0.22, 0.03, 0.14), STEEL_D, rot=(8, 0, 0))
 
 for s, sx in (("L", 1), ("R", -1)):
     X = lambda v: (v[0] * sx, v[1], v[2])
-    ball(f"shoulder.{s}", X((0.22, 0, 1.53)), 0.11, STEEL, scale=(1.05, 1.0, 0.8))
-    box(f"shoulder.{s}", X((0.26, 0, 1.47)), (0.1, 0.2, 0.03), GOLD, rot=(0, -25 * sx, 0))
-    seg(f"upper_arm.{s}", X((0.21, 0, 1.47)), X((0.245, 0, 1.25)), 0.055, STEEL_D)
-    ball(f"upper_arm.{s}", X((0.25, 0.0, 1.22)), 0.06, STEEL)
-    seg(f"forearm.{s}", X((0.25, 0, 1.2)), X((0.268, -0.028, 0.99)), 0.057, STEEL, taper=0.88)
+    # pauldron: a dome and two overlapping lames, the lower one trimmed in gold
+    ball(f"shoulder.{s}", X((0.22, 0, 1.535)), 0.115, STEEL, scale=(1.08, 1.05, 0.78))
+    box(f"shoulder.{s}", X((0.275, 0, 1.465)), (0.11, 0.21, 0.03), STEEL, rot=(0, -28 * sx, 0))
+    box(f"shoulder.{s}", X((0.3, 0, 1.425)), (0.09, 0.19, 0.028), GOLD, rot=(0, -38 * sx, 0))
+    seg(f"upper_arm.{s}", X((0.21, 0, 1.47)), X((0.245, 0, 1.25)), 0.064, STEEL_D)
+    # elbow: a couter with a fan plate behind
+    ball(f"upper_arm.{s}", X((0.25, 0.0, 1.22)), 0.064, STEEL)
+    box(f"forearm.{s}", X((0.254, 0.05, 1.215)), (0.07, 0.035, 0.085), STEEL, taper=0.7)
+    seg(f"forearm.{s}", X((0.25, 0, 1.2)), X((0.268, -0.028, 0.99)), 0.063, STEEL, taper=0.86)
+    # gauntlet: a flared cuff, the hand, a knuckle ridge
+    seg(f"forearm.{s}", X((0.265, -0.024, 1.035)), X((0.27, -0.03, 0.965)), 0.06, STEEL_D, taper=1.22)
     box(f"hand.{s}", X((0.27, -0.045, 0.915)), (0.08, 0.09, 0.1), STEEL_D)
-    seg(f"thigh.{s}", X((0.1, 0, 0.92)), X((0.11, 0, 0.56)), 0.075, STEEL, taper=0.85)
-    ball(f"thigh.{s}", X((0.11, -0.035, 0.52)), 0.058, STEEL)
-    seg(f"shin.{s}", X((0.11, 0, 0.5)), X((0.11, 0.02, 0.12)), 0.063, STEEL, taper=0.82)
-    box(f"foot.{s}", X((0.11, -0.05, 0.045)), (0.1, 0.25, 0.09), STEEL_D)
+    box(f"hand.{s}", X((0.27, -0.088, 0.9)), (0.084, 0.02, 0.035), STEEL)
+    # tassets over the top of the thigh, then the cuisse
+    box(f"thigh.{s}", X((0.12, -0.05, 0.86)), (0.15, 0.03, 0.13), STEEL_D, rot=(-10, 0, -8 * sx))
+    box(f"thigh.{s}", X((0.125, -0.065, 0.775)), (0.135, 0.028, 0.1), STEEL, rot=(-12, 0, -8 * sx))
+    seg(f"thigh.{s}", X((0.1, 0, 0.92)), X((0.11, 0, 0.56)), 0.086, STEEL, taper=0.82)
+    # knee: a cop with a point that juts forward
+    ball(f"thigh.{s}", X((0.11, -0.035, 0.52)), 0.06, STEEL)
+    box(f"shin.{s}", X((0.11, -0.075, 0.505)), (0.075, 0.03, 0.075), STEEL, taper_bottom=0.55)
+    # greave with a ridge down the front
+    seg(f"shin.{s}", X((0.11, 0, 0.5)), X((0.11, 0.02, 0.12)), 0.073, STEEL, taper=0.8)
+    slab(f"shin.{s}", X((0.11, -0.06, 0.45)), X((0.11, -0.045, 0.17)), 0.018, 0.02, STEEL_D)
+    # sabaton: the foot and a pointed toe cap
+    box(f"foot.{s}", X((0.11, -0.01, 0.045)), (0.1, 0.17, 0.09), STEEL_D)
+    box(f"foot.{s}", X((0.11, -0.135, 0.035)), (0.088, 0.11, 0.065), STEEL, taper=0.75)
+
+# the cape: one curved sheet from the shoulders to the knees, blended down the cape bones
+def cape():
+    rows, cols = 10, 7
+    top, bottom = 1.56, 0.7
+    bm = bmesh.new()
+    grid = []
+    for r in range(rows):
+        z = top + (bottom - top) * r / (rows - 1)
+        t = r / (rows - 1)
+        half = 0.17 + 0.07 * t
+        row = []
+        for c in range(cols):
+            u = c / (cols - 1) * 2 - 1
+            x = u * half
+            # wraps round the back, hangs a little further out as it goes down
+            y = 0.13 + 0.12 * t + 0.035 * (1 - u * u) - 0.02 * u * u
+            row.append(bm.verts.new((x, y, z)))
+        grid.append(row)
+    for r in range(rows - 1):
+        for c in range(cols - 1):
+            bm.faces.new((grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]))
+    # a ragged hem
+    for c, v in enumerate(grid[-1]):
+        v.co.z += (0.05 if c % 2 else -0.02)
+    me = bpy.data.meshes.new("p_cape")
+    bm.to_mesh(me)
+    bm.free()
+    for poly in me.polygons:
+        poly.use_smooth = True
+    me.materials.append(CLOTHM)
+    col = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            z = me.vertices[me.loops[li].vertex_index].co.z
+            k = 0.7 + 0.3 * (z - bottom) / (top - bottom)  # darker toward the hem
+            col.data[li].color = (CLOTH[0] * k, CLOTH[1] * k, CLOTH[2] * k, 1)
+    ob = bpy.data.objects.new(me.name, me)
+    scene.collection.objects.link(ob)
+    groups = [ob.vertex_groups.new(name=f"cape.{i}") for i in (1, 2, 3)]
+    link = (top - 0.72) / 3  # each cape bone's length in z
+    for v in me.vertices:
+        u = (top - v.co.z) / link          # 0 at the collar, 3 at the last bone's tail
+        i = min(int(u), 2)
+        f = min(u - i, 1.0) if i < 2 else 0.0
+        groups[i].add([v.index], 1.0 - f, "REPLACE")
+        if f > 0.0:
+            groups[i + 1].add([v.index], f, "REPLACE")
+    parts.append(ob)
+cape()
 
 # flask (hidden by bone scale except while drinking)
 ball("flask", (0.27, -0.1, 0.93), 0.045, FLASK, mat=GLOWM)
@@ -334,18 +427,55 @@ def with_(pose, **bones):
         out[k.replace("_L", ".L").replace("_R", ".R")] = v
     return out
 
+def past(a, b, k):
+    """Pose b carried on past itself, away from a, by k of the a->b move: follow-through."""
+    out = dict(b)
+    for bone, spec in b.items():
+        if bone.startswith("_") or bone in SCALED:
+            continue
+        sa = a.get(bone, {})
+        q = dict(spec)
+        for key in ("rot", "loc"):
+            va, vb = sa.get(key, (0, 0, 0)), spec.get(key, (0, 0, 0))
+            q[key] = tuple(y + (y - x) * k for x, y in zip(va, vb))
+        out[bone] = q
+    return out
+
+def strike(name, rest, wind_f, wind, hit_f, hit, end_f, follow=0.2, extra=()):
+    """An attack: rest -> windup -> hit -> follow-through -> rest. The hit key eases out, so the
+    blade carries on past the hit instead of stopping dead.
+    The windup -> hit segment is the game's live frames, so its timing decides what the blade
+    reaches; it must stay the plain ease-in-out it was when the hit was the last extreme. A
+    follow-through key would make Blender's auto handles give the hit key speed (skewing the
+    segment like an ease-in, so swings at the edge of reach miss), so the hit key's handles are
+    flattened. wind_f and hit_f are the marks the game syncs to (WeaponData.ANIM_MARKS); `extra`
+    adds keys (anticipation, holds) without moving them."""
+    keys = [(0, rest), (wind_f, wind), (hit_f, hit, "QUAD", "EASE_OUT"),
+            (hit_f + 3, past(wind, hit, follow))] + list(extra) + [(end_f, rest)]
+    act = make_action(name, sorted(keys, key=lambda k: k[0]))
+    for fc in act.fcurves:
+        for kp in fc.keyframe_points:
+            if int(round(kp.co.x)) == hit_f:
+                kp.handle_left_type = kp.handle_right_type = "FREE"
+                kp.handle_left.y = kp.handle_right.y = kp.co.y
+
 # --- idle
 idle2 = with_(BASE, hips={"loc": (0, 0, -0.045)}, chest={"rot": (5, 0, 0)},
               upper_arm_R={"rot": (-14, 9, 0)}, upper_arm_L={"rot": (-12, -15, 0)})
-make_action("Idle", [(0, BASE), (30, idle2), (60, BASE)])
+# a slow weight shift and a glance either way, 5 s loop
+idle_shift = with_(BASE, spine={"rot": (4, -2, 0)}, chest={"rot": (4, -1.5, 3)}, head={"rot": (-5, 0, 8)},
+                   upper_arm_R={"rot": (-13, 9, 0)}, upper_arm_L={"rot": (-9, -12, 0)}, forearm_L={"rot": (-34, 0, 0)})
+idle_look = with_(BASE, hips={"loc": (0, 0, -0.035)}, spine={"rot": (4, 1.5, 0)}, chest={"rot": (4, 1, -4)},
+                  head={"rot": (-8, 0, -10)})
+make_action("Idle", [(0, BASE), (30, idle2), (60, idle_shift), (90, idle2), (120, idle_look), (150, BASE)])
 
 # --- run: 20-frame cycle
 def run_contact():  # left foot forward
     return {
-        "hips": {"loc": (0, 0, -0.07), "rot": (0, 0, 7)},
-        "spine": {"rot": (10, 0, -3)},
-        "chest": {"rot": (4, 0, -6)},
-        "head": {"rot": (-12, 0, 4)},
+        "hips": {"loc": (0, 0, -0.085), "rot": (0, 0, 8)},
+        "spine": {"rot": (12, 0, -4)},
+        "chest": {"rot": (4, 0, -8)},
+        "head": {"rot": (-14, 0, 6)},
         "thigh.L": {"rot": (-38, 0, 0)}, "shin.L": {"rot": (12, 0, 0)}, "foot.L": {"rot": (16, 0, 0)},
         "thigh.R": {"rot": (28, 0, 0)}, "shin.R": {"rot": (42, 0, 0)}, "foot.R": {"rot": (-24, 0, 0)},
         "upper_arm.R": {"rot": (-30, 8, 0)}, "forearm.R": {"rot": (-50, 0, 0)},
@@ -353,10 +483,10 @@ def run_contact():  # left foot forward
     }
 def run_pass():  # left foot under, right swinging through
     return {
-        "hips": {"loc": (0, 0, 0.0), "rot": (0, 3, 0)},
-        "spine": {"rot": (10, 0, 0)},
-        "chest": {"rot": (4, 0, 0)},
-        "head": {"rot": (-12, 0, 0)},
+        "hips": {"loc": (0, 0, 0.015), "rot": (0, 3, 0)},
+        "spine": {"rot": (9, 0, 0)},
+        "chest": {"rot": (3, 0, 0)},
+        "head": {"rot": (-10, 0, 0)},
         "thigh.L": {"rot": (2, 0, 0)}, "shin.L": {"rot": (8, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},
         "thigh.R": {"rot": (-42, 0, 0)}, "shin.R": {"rot": (85, 0, 0)}, "foot.R": {"rot": (-20, 0, 0)},
         "upper_arm.R": {"rot": (-12, 8, 0)}, "forearm.R": {"rot": (-50, 0, 0)},
@@ -412,7 +542,7 @@ l1_up = merge(BASE, {"spine": {"rot": (-2, 0, -8)}, "chest": {"rot": (-8, 0, -20
 l1_down = merge(BASE, lunge_legs, {"spine": {"rot": (10, 0, 6)}, "chest": {"rot": (18, 0, 12)}, "head": {"rot": (-20, 0, -10)},
                                    "upper_arm.R": {"rot": (-55, 5, 0)}, "forearm.R": {"rot": (-10, 0, 0)}, "hand.R": {"rot": (25, 0, 0)},
                                    "upper_arm.L": {"rot": (10, -25, 0)}, "forearm.L": {"rot": (-40, 0, 0)}})
-make_action("Light1", [(0, BASE), (6, l1_up), (10, l1_down, "LINEAR"), (20, BASE)])
+strike("Light1", BASE, 6, l1_up, 10, l1_down, 20)
 
 # --- light 2: horizontal slash right to left (windup f5, live to f8, ends f21)
 l2_wind = merge(BASE, {"hips": {"loc": (0, 0, -0.05), "rot": (0, 0, -10)}, "spine": {"rot": (5, 0, -15)},
@@ -423,7 +553,7 @@ l2_hit = merge(BASE, lunge_legs, {"hips": {"loc": (0, -0.05, -0.1), "rot": (0, 0
                                   "chest": {"rot": (6, 0, 45)}, "head": {"rot": (-6, 0, -40)},
                                   "upper_arm.R": {"rot": (-85, 70, 0)}, "forearm.R": {"rot": (-15, 0, 0)},
                                   "upper_arm.L": {"rot": (10, -20, 0)}, "forearm.L": {"rot": (-40, 0, 0)}})
-make_action("Light2", [(0, BASE), (5, l2_wind), (8, l2_hit, "LINEAR"), (21, BASE)])
+strike("Light2", BASE, 5, l2_wind, 8, l2_hit, 21)
 
 # --- heavy: big overhead smash (windup f14 = charge hold, live to f18, ends f35)
 hv_up = merge(BASE, {"hips": {"loc": (0, 0.03, 0.0)}, "spine": {"rot": (-10, 0, -5)}, "chest": {"rot": (-20, 0, -10)},
@@ -436,7 +566,9 @@ hv_down = merge(BASE, {"hips": {"loc": (0, -0.08, -0.26)}, "spine": {"rot": (20,
                        "thigh.R": {"rot": (30, 4, 0)}, "shin.R": {"rot": (22, 0, 0)}, "foot.R": {"rot": (-52, 0, 0)},
                        "upper_arm.R": {"rot": (-108, 5, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (75, 0, 0)},
                        "upper_arm.L": {"rot": (-20, -30, 0)}, "forearm.L": {"rot": (-30, 0, 0)}})
-make_action("Heavy", [(0, BASE), (14, hv_up), (18, hv_down, "LINEAR"), (24, hv_down), (35, BASE)])
+hv_dip = merge(BASE, {"hips": {"loc": (0, 0.02, -0.08)}, "spine": {"rot": (10, 0, 2)}, "chest": {"rot": (8, 0, 4)},
+                     "upper_arm.R": {"rot": (-40, 8, 0)}, "forearm.R": {"rot": (-80, 0, 0)}})
+strike("Heavy", BASE, 14, hv_up, 18, hv_down, 35, follow=0.12, extra=[(5, hv_dip), (27, hv_down)])
 
 # --- drink from the flask (33 frames, heal lands at f16)
 d_up = merge(BASE, {"upper_arm.L": {"rot": (-55, -10, -30)}, "forearm.L": {"rot": (-115, 0, 0)}, "hand.L": {"rot": (-20, 0, 0)},
@@ -450,7 +582,8 @@ make_action("Drink", [(0, BASE), (4, merge(BASE, {"flask": {"scale": 1.0}})), (1
 hit = merge(BASE, {"hips": {"loc": (0, 0.06, -0.04)}, "spine": {"rot": (-8, 0, 0)}, "chest": {"rot": (-20, 0, 0)},
                    "head": {"rot": (-18, 0, 0)},
                    "upper_arm.L": {"rot": (-30, -30, 0)}, "upper_arm.R": {"rot": (-20, 30, 0)}})
-make_action("Hit", [(0, BASE), (3, hit), (14, BASE)])
+hit_back = merge(BASE, {"spine": {"rot": (7, 0, 0)}, "chest": {"rot": (7, 0, 0)}, "head": {"rot": (-3, 0, 0)}})
+make_action("Hit", [(0, BASE), (3, hit, "QUAD", "EASE_OUT"), (8, hit_back), (14, BASE)])
 
 # --- knockdown: blown onto the back, gets up (35 frames)
 kd_air = merge(BASE, {"hips": {"loc": (0, 0.15, -0.25), "rot": (-45, 0, 0)}, "chest": {"rot": (-10, 0, 0)},
@@ -487,7 +620,7 @@ cr_draw = merge(BASE, {"spine": {"rot": (0, 0, -10)}, "chest": {"rot": (-5, 0, -
 cr_stab = merge(BASE, lunge_legs, {"spine": {"rot": (8, 0, 8)}, "chest": {"rot": (12, 0, 15)}, "head": {"rot": (-15, 0, -10)},
                                    "upper_arm.R": {"rot": (-85, 5, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (75, 0, 0)},
                                    "upper_arm.L": {"rot": (10, -25, 0)}, "forearm.L": {"rot": (-40, 0, 0)}})
-make_action("Critical", [(0, BASE), (8, cr_draw), (13, cr_stab, "LINEAR"), (24, cr_stab), (30, cr_draw), (39, BASE)])
+strike("Critical", BASE, 8, cr_draw, 13, cr_stab, 39, follow=0.1, extra=[(24, cr_stab), (30, cr_draw)])
 
 # ================================================================ trick weapons
 # two-handed ready stance: weapon across the body, left hand low on the haft
@@ -496,8 +629,9 @@ TWO = merge(BASE, {
     "upper_arm.R": {"rot": (-30, 18, 0)}, "forearm.R": {"rot": (-60, 0, 0)}, "hand.R": {"rot": (15, 0, 0)},
     "_ik_left": -0.14,
 })
-make_action("TwoH_Idle", [(0, TWO), (30, merge(TWO, {"hips": {"loc": (0, 0, -0.045)}, "chest": {"rot": (6, 0, -16)}})),
-                          (60, TWO)])
+two_breath = merge(TWO, {"hips": {"loc": (0, 0, -0.045)}, "chest": {"rot": (6, 0, -16)}})
+two_shift = merge(TWO, {"spine": {"rot": (4, -2, -14)}, "chest": {"rot": (5, -1.5, -13)}, "head": {"rot": (-7, 0, 20)}})
+make_action("TwoH_Idle", [(0, TWO), (30, two_breath), (60, two_shift), (90, two_breath), (120, TWO)])
 
 def two_run(p):
     q = {k: v for k, v in p.items() if not k.startswith(("upper_arm", "forearm"))}
@@ -514,7 +648,7 @@ ts_up = merge(TWO, {"spine": {"rot": (-4, 0, -20)}, "chest": {"rot": (-10, 0, -3
                     "upper_arm.R": {"rot": (-150, 30, 0)}, "forearm.R": {"rot": (-45, 0, 0)}, "hand.R": {"rot": (-10, 0, 0)}})
 ts_dn = merge(TWO, lunge_legs, {"spine": {"rot": (12, 0, 14)}, "chest": {"rot": (24, 0, 30)}, "head": {"rot": (-25, 0, -20)},
                                 "upper_arm.R": {"rot": (-55, -15, 0)}, "forearm.R": {"rot": (-10, 0, 0)}, "hand.R": {"rot": (35, 0, 0)}})
-make_action("TwoH_Slash", [(0, TWO), (8, ts_up), (12, ts_dn, "LINEAR"), (26, TWO)])
+strike("TwoH_Slash", TWO, 8, ts_up, 12, ts_dn, 26)
 
 # wide horizontal sweep (windup f8, live to f12, ends f26)
 tw_wind = merge(TWO, {"hips": {"loc": (0, 0, -0.06), "rot": (0, 0, -15)}, "spine": {"rot": (4, 0, -22)},
@@ -523,7 +657,7 @@ tw_wind = merge(TWO, {"hips": {"loc": (0, 0, -0.06), "rot": (0, 0, -15)}, "spine
 tw_hit = merge(TWO, lunge_legs, {"hips": {"loc": (0, -0.05, -0.1), "rot": (0, 0, 15)}, "spine": {"rot": (6, 0, 22)},
                                  "chest": {"rot": (6, 0, 55)}, "head": {"rot": (-6, 0, -55)},
                                  "upper_arm.R": {"rot": (-80, 25, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (55, 0, 0)}})
-make_action("TwoH_Sweep", [(0, TWO), (8, tw_wind), (12, tw_hit, "LINEAR"), (26, TWO)])
+strike("TwoH_Sweep", TWO, 8, tw_wind, 12, tw_hit, 26)
 
 # two-handed overhead smash (windup f16 = charge hold, live to f21, ends f40)
 th_up = merge(TWO, {"hips": {"loc": (0, 0.03, 0)}, "spine": {"rot": (-10, 0, -6)}, "chest": {"rot": (-22, 0, -8)},
@@ -534,7 +668,8 @@ th_dn = merge(TWO, {"hips": {"loc": (0, -0.08, -0.28)}, "spine": {"rot": (22, 0,
                     "thigh.L": {"rot": (-58, -4, 0)}, "shin.L": {"rot": (72, 0, 0)}, "foot.L": {"rot": (-14, 0, 0)},
                     "thigh.R": {"rot": (30, 4, 0)}, "shin.R": {"rot": (22, 0, 0)}, "foot.R": {"rot": (-52, 0, 0)},
                     "upper_arm.R": {"rot": (-108, 5, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (70, 0, 0)}})
-make_action("TwoH_Heavy", [(0, TWO), (16, th_up), (21, th_dn, "LINEAR"), (27, th_dn), (40, TWO)])
+th_dip = merge(TWO, {"hips": {"loc": (0, 0.02, -0.09)}, "spine": {"rot": (10, 0, -10)}, "chest": {"rot": (8, 0, -12)}})
+strike("TwoH_Heavy", TWO, 16, th_up, 21, th_dn, 40, follow=0.12, extra=[(6, th_dip), (30, th_dn)])
 
 # full spin with the weapon held out (windup f6, live f8-f20, ends f30)
 spin_arms = {"spine": {"rot": (6, 0, 0)}, "chest": {"rot": (6, 0, -20)}, "head": {"rot": (-6, 0, 20)},
@@ -553,10 +688,10 @@ la_hit = merge(BASE, lunge_legs, {"hips": {"loc": (0, -0.05, -0.1), "rot": (0, 0
                                   "chest": {"rot": (8, 0, 50)}, "head": {"rot": (-6, 0, -45)},
                                   "upper_arm.R": {"rot": (-95, 20, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (60, 0, 0)},
                                   "upper_arm.L": {"rot": (10, -40, 0)}, "forearm.L": {"rot": (-30, 0, 0)}})
-make_action("Lash", [(0, BASE), (7, la_wind), (13, la_hit, "LINEAR"), (26, BASE)])
+strike("Lash", BASE, 7, la_wind, 13, la_hit, 26, follow=0.25)
 
 # one-handed thrust (windup f7, live to f11, ends f22)
-make_action("Thrust", [(0, BASE), (7, cr_draw), (11, cr_stab, "LINEAR"), (22, BASE)])
+strike("Thrust", BASE, 7, cr_draw, 11, cr_stab, 22, follow=0.12)
 
 # transform flourish (15 frames; the weapon changes at f8)
 tf1 = merge(BASE, {"chest": {"rot": (0, 0, -15)}, "head": {"rot": (-10, 0, 15)},

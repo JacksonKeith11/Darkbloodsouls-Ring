@@ -4,7 +4,10 @@ blender -b -P build_golem.py -- OUT_DIR
 
 Character faces -Y (Blender front), Z up. Left side = +X.
 Body is made of rocks, each rigidly bound (weight 1.0) to one bone, so the
-mesh never smears; glowing orbs sit in the joints to hide the gaps.
+mesh never smears; glowing orbs sit in the joints to hide the gaps. Each rock is a
+noise-displaced cube with a few flat chisel cuts, coloured per corner (darker low down,
+mottled, moss in patches on top). Glowing crystals on the back share the core's
+material, so the game's phase-two glow lights them too.
 """
 import bpy, bmesh, math, random, sys, os
 from mathutils import Vector, Euler, Quaternion, noise
@@ -82,7 +85,9 @@ STONE, GLOW = mat_stone(), mat_glow()
 # ---------------------------------------------------------------- rocks
 parts = []
 
-def rock(bone, center, size, seed, rot=(0, 0, 0), tint=1.0, mossy=True):
+MOSS = Vector((0.16, 0.24, 0.10))
+
+def rock(bone, center, size, seed, rot=(0, 0, 0), tint=1.0, mossy=True, cuts=None):
     rng = random.Random(seed)
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -95,7 +100,15 @@ def rock(bone, center, size, seed, rot=(0, 0, 0), tint=1.0, mossy=True):
         n = noise.noise(p * 2.2 + off)
         p *= 1.0 + 0.22 * n
         p += Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1))) * 0.03
-        v.co = Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
+        v.co = p
+    # chisel cuts: slice a few flat faces off, like split stone
+    for _ in range(rng.randint(1, 3) if cuts is None else cuts):
+        nrm = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.4, 1))).normalized()
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=nrm * rng.uniform(0.4, 0.5), plane_no=nrm, clear_outer=True)
+        bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
     bmesh.ops.rotate(bm, verts=bm.verts[:], cent=(0, 0, 0),
                      matrix=Euler([math.radians(a) for a in rot]).to_matrix())
     bmesh.ops.translate(bm, verts=bm.verts[:], vec=Vector(center))
@@ -105,15 +118,23 @@ def rock(bone, center, size, seed, rot=(0, 0, 0), tint=1.0, mossy=True):
     for poly in me.polygons:
         poly.use_smooth = False
     me.materials.append(STONE)
-    # vertex colour: grey-brown stone, darker underneath, moss on top faces
+    # vertex colour, per corner: grey-brown stone, darker toward the rock's underside,
+    # mottled by noise, with moss in patches on the upward faces
     col = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
-    base = Vector((0.30, 0.28, 0.25)) * tint * rng.uniform(0.85, 1.12)
+    base = Vector((0.30, 0.28, 0.25)) * tint * rng.uniform(0.88, 1.1)
+    zs = [v.co.z for v in me.vertices]
+    z0, z1 = min(zs), max(zs)
+    off2 = off + Vector((37.0, 11.0, 5.0))
     for poly in me.polygons:
-        nz = poly.normal.z
-        c = base * (0.75 + 0.25 * max(-1, min(1, nz)) + rng.uniform(-0.05, 0.05))
-        if mossy and nz > 0.72 and rng.random() < 0.65:
-            c = Vector((0.16, 0.24, 0.10)) * rng.uniform(0.8, 1.2)
+        nz = max(-1.0, min(1.0, poly.normal.z))
         for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            mott = noise.noise(co * 1.8 + off)
+            h = (co.z - z0) / max(z1 - z0, 1e-4)
+            c = base * (0.6 + 0.4 * h) * (0.92 + 0.22 * mott) * (0.82 + 0.18 * nz)
+            if mossy and nz > 0.45:
+                m = (nz - 0.45) * 2.5 * (0.55 + noise.noise(co * 2.6 + off2))
+                c = c.lerp(MOSS * (0.85 + 0.3 * mott), max(0.0, min(1.0, m)))
             col.data[li].color = (c.x, c.y, c.z, 1)
     add_part(me, bone)
 
@@ -126,6 +147,33 @@ def orb(bone, center, r):
     bm.free()
     for poly in me.polygons:
         poly.use_smooth = True
+    me.materials.append(GLOW)
+    col = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    for d in col.data:
+        d.color = (1, 0.5, 0.1, 1)
+    add_part(me, bone)
+
+def crystal(bone, base, direction, length, r):
+    """A glowing six-sided crystal growing out of the rock along `direction`."""
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=r, radius2=r * 0.75, depth=length * 0.7)
+    tip = bmesh.new()
+    bmesh.ops.create_cone(tip, cap_ends=True, segments=6, radius1=r * 0.75, radius2=0.0, depth=length * 0.3)
+    bmesh.ops.translate(tip, verts=tip.verts[:], vec=(0, 0, length * 0.5))
+    tmp = bpy.data.meshes.new("tmp")
+    tip.to_mesh(tmp)
+    tip.free()
+    bm.from_mesh(tmp)
+    bpy.data.meshes.remove(tmp)
+    bmesh.ops.translate(bm, verts=bm.verts[:], vec=(0, 0, length * 0.35))  # base at the origin
+    q = Vector(direction).normalized().to_track_quat("Z", "Y")
+    bmesh.ops.rotate(bm, verts=bm.verts[:], cent=(0, 0, 0), matrix=q.to_matrix())
+    bmesh.ops.translate(bm, verts=bm.verts[:], vec=Vector(base))
+    me = bpy.data.meshes.new(f"crystal_{bone}")
+    bm.to_mesh(me)
+    bm.free()
+    for poly in me.polygons:
+        poly.use_smooth = False
     me.materials.append(GLOW)
     col = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
     for d in col.data:
@@ -153,6 +201,16 @@ rock("head", (0, -0.28, 3.25), (0.62, 0.6, 0.5), 8)
 rock("head", (0, -0.55, 3.38), (0.66, 0.2, 0.14), 9, tint=0.85, mossy=False)
 orb("head", (0.14, -0.58, 3.25), 0.055)
 orb("head", (-0.14, -0.58, 3.25), 0.055)
+rock("head", (0, -0.42, 3.04), (0.5, 0.32, 0.16), 64, tint=0.8, mossy=False)  # jaw
+# a ridge of rock down the back, with crystals growing out of it
+rock("chest", (0, 0.58, 2.72), (0.62, 0.36, 0.55), 60, rot=(-10, 0, 0))
+rock("chest", (0.42, 0.5, 3.02), (0.36, 0.3, 0.34), 61, tint=0.92)
+rock("chest", (-0.44, 0.5, 2.98), (0.34, 0.3, 0.32), 62, tint=0.9)
+rock("spine", (0, 0.45, 2.05), (0.52, 0.3, 0.42), 63, tint=0.95)
+crystal("chest", (0.18, 0.66, 2.86), (0.3, 0.7, 1.0), 0.6, 0.09)
+crystal("chest", (-0.26, 0.64, 2.78), (-0.45, 0.55, 1.0), 0.48, 0.08)
+crystal("chest", (0.02, 0.74, 2.56), (0.05, 1.0, 0.45), 0.36, 0.065)
+crystal("spine", (0.18, 0.56, 2.08), (0.35, 1.0, 0.25), 0.3, 0.055)
 
 for s, sx in (("L", 1), ("R", -1)):
     X = lambda x: x * sx
@@ -168,6 +226,11 @@ for s, sx in (("L", 1), ("R", -1)):
     orb(f"forearm.{s}", (X(1.2), -0.08, 1.06), 0.13)
     rock(f"hand.{s}", (X(1.2), -0.1, 0.75), (0.72, 0.72, 0.56), seed + 6)
     rock(f"hand.{s}", (X(1.2), -0.36, 0.62), (0.62, 0.3, 0.26), seed + 7, tint=0.85, mossy=False)
+    # knuckles and a thumb, so the hands read as fists
+    for k, dx in enumerate((-0.21, -0.07, 0.07, 0.21)):
+        rock(f"hand.{s}", (X(1.2 + dx), -0.38, 0.5), (0.18, 0.2, 0.18), seed + 20 + k, tint=0.88, mossy=False, cuts=1)
+    rock(f"hand.{s}", (X(0.9), -0.28, 0.7), (0.17, 0.24, 0.17), seed + 25, tint=0.9, mossy=False, cuts=1)
+    crystal(f"shoulder.{s}", (X(1.12), 0.22, 3.28), (0.3 * sx, 0.35, 1.0), 0.5 if s == "L" else 0.42, 0.085)
     orb(f"hips", (X(0.45), 0, 1.33), 0.13)
     rock(f"thigh.{s}", (X(0.5), 0, 1.05), (0.52, 0.56, 0.52), seed + 8)
     orb(f"thigh.{s}", (X(0.5), 0, 0.78), 0.12)
@@ -264,7 +327,16 @@ idle_up = tweak(BASE,
     hips={"loc": (0, 0, -0.03)}, chest={"rot": (5, 0, 0)}, head={"rot": (-9, 0, 0)},
     upper_arm_L={"rot": (-6, -9, 0)}, upper_arm_R={"rot": (-6, 9, 0)},
     forearm_L={"rot": (-22, 0, 0)}, forearm_R={"rot": (-22, 0, 0)})
-make_action("Idle", [(0, BASE), (30, idle_up), (60, BASE)])
+# shifts its weight and looks from side to side, one fist flexing: 5 s loop
+idle_left = tweak(BASE,
+    hips={"loc": (0, 0, -0.07)}, spine={"rot": (4, -3, 2)}, chest={"rot": (7, -2, 6)}, head={"rot": (-11, 0, -12)},
+    upper_arm_L={"rot": (-11, -5, 0)}, forearm_L={"rot": (-28, 0, 0)}, hand_L={"rot": (-22, 0, 0)},
+    upper_arm_R={"rot": (-5, 9, 0)}, forearm_R={"rot": (-15, 0, 0)})
+idle_right = tweak(BASE,
+    hips={"loc": (0, 0, -0.07)}, spine={"rot": (4, 3, -2)}, chest={"rot": (7, 2, -6)}, head={"rot": (-11, 0, 13)},
+    upper_arm_R={"rot": (-11, 5, 0)}, forearm_R={"rot": (-28, 0, 0)}, hand_R={"rot": (-22, 0, 0)},
+    upper_arm_L={"rot": (-5, -9, 0)}, forearm_L={"rot": (-15, 0, 0)})
+make_action("Idle", [(0, BASE), (30, idle_up), (60, idle_left), (90, idle_up), (120, idle_right), (150, BASE)])
 
 # --- walk: heavy stomp in place, 1.2 s loop
 def walk_contact(lead):  # lead foot forward, just landed
@@ -338,9 +410,16 @@ slam_hit = merge(BASE, mirror({
 }))
 slam_bounce = merge(slam_hit, {"chest": {"rot": (38, 0, 0)}, "hips": {"loc": (0, 0.15, -0.44)}})
 slam_heave = merge(slam_hit, {"chest": {"rot": (40, 0, 0)}, "hips": {"loc": (0, 0.15, -0.47)}})
+# after the impact: a shudder through the shoulders, then it levers itself back up
+slam_shake_a = merge(slam_hit, {"chest": {"rot": (40, 2, 2)}, "head": {"rot": (-40, 0, -3)}})
+slam_shake_b = merge(slam_hit, {"chest": {"rot": (39, -2, -2)}, "head": {"rot": (-41, 0, 3)}})
+slam_rise = merge(BASE, mirror({"hips": {"loc": (0, 0.08, -0.26)}, "spine": {"rot": (14, 0, 0)}, "chest": {"rot": (20, 0, 0)},
+                                "head": {"rot": (-22, 0, 0)}, "upper_arm.L": {"rot": (-45, -8, 0)}, "forearm.L": {"rot": (-30, 0, 0)},
+                                "thigh.L": {"rot": (-30, -4, 0)}, "shin.L": {"rot": (40, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)}}))
 make_action("Slam", [
     (0, BASE), (10, slam_dip), (32, slam_up), (40, slam_up2, "EXPO", "EASE_IN"),
-    (46, slam_hit), (49, slam_bounce), (68, slam_heave), (90, BASE)])
+    (46, slam_hit), (49, slam_bounce), (55, slam_shake_a), (61, slam_shake_b), (68, slam_heave),
+    (79, slam_rise), (90, BASE)])
 
 # --- right-arm horizontal sweep, 2.4 s
 sweep_legs = mirror({"thigh.L": {"rot": (-22, -6, 0)}, "shin.L": {"rot": (34, 0, 0)},
@@ -373,6 +452,8 @@ sweep_follow = merge(sweep_hit, {
     "upper_arm.R": {"rot": (-55, 42, 0)},
     "forearm.R": {"rot": (-25, 0, 0)},
 })
+# (no extra recovery keys: the player punishes the sweep's recovery, so the arm's path back to
+# rest decides what a counterattack can reach; keep it as it was)
 make_action("Sweep", [
     (0, BASE), (24, sweep_wind), (32, sweep_wind2, "CUBIC", "EASE_IN"),
     (40, sweep_hit), (46, sweep_follow), (72, BASE)])
@@ -444,7 +525,10 @@ stomp_down = merge(BASE, mirror({"upper_arm.L": {"rot": (-30, -20, 0)}, "forearm
     "thigh.R": {"rot": (-30, 6, 0)}, "shin.R": {"rot": (36, 0, 0)}, "foot.R": {"rot": (-6, 0, 0)},
     "thigh.L": {"rot": (-30, -6, 0)}, "shin.L": {"rot": (40, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},
 })
-make_action("Stomp", [(0, BASE), (16, stomp_up), (20, stomp_up, "EXPO", "EASE_IN"), (23, stomp_down),
+# it shifts its weight onto the left leg before lifting the right
+stomp_shift = merge(BASE, {"hips": {"loc": (0.1, 0, -0.1), "rot": (0, 4, 0)}, "spine": {"rot": (4, -4, 0)},
+                           "chest": {"rot": (6, -5, 0)}, "thigh.L": {"rot": (-14, -6, 0)}, "shin.L": {"rot": (20, 0, 0)}})
+make_action("Stomp", [(0, BASE), (7, stomp_shift), (16, stomp_up), (20, stomp_up, "EXPO", "EASE_IN"), (23, stomp_down),
                       (34, stomp_down), (60, BASE)])
 
 # --- charge: drops a shoulder, runs (the game moves it, f20-46), skids to a stop (~2.3 s)

@@ -5,8 +5,8 @@ regenerate, and commit the `.glb` with the script change.
 
 | Script | Output | Contents |
 |---|---|---|
-| `assets/knight/source/build_knight.py` | `assets/knight/knight.glb` | rig, armour, flask; actions Idle, Run, Roll, Backstep, Light1, Light2, Heavy, Drink, Hit, Knockdown, Death, Critical, TwoH_Idle/Run/Slash/Sweep/Heavy, Spin, Lash, Thrust, Transform, Shoot, plus StrafeL/R and QuickstepL/R/B (and TwoH_ versions) from the `strafe()` and `quickstep()` helpers |
-| `assets/golem/source/build_golem.py` | `assets/golem/golem.glb` | rocks rigidly bound to bones, glowing joint orbs, actions Idle, Walk, Slam, Sweep, SweepBack, Stagger, Stomp, Charge, Burst, Roar |
+| `assets/knight/source/build_knight.py` | `assets/knight/knight.glb` | rig, bevelled armour (pauldrons, couters, gauntlets, faulds, tassets, knee cops, greaves, sabatons), a crested helm, the cape on three bones, flask; actions Idle, Run, Roll, Backstep, Light1, Light2, Heavy, Drink, Hit, Knockdown, Death, Critical, TwoH_Idle/Run/Slash/Sweep/Heavy, Spin, Lash, Thrust, Transform, Shoot, plus StrafeL/R and QuickstepL/R/B (and TwoH_ versions) from the `strafe()` and `quickstep()` helpers |
+| `assets/golem/source/build_golem.py` | `assets/golem/golem.glb` | chiselled rocks rigidly bound to bones, knuckled fists, a jaw, a back ridge, glowing joint orbs and crystals; actions Idle, Walk, Slam, Sweep, SweepBack, Stagger, Stomp, Charge, Burst, Roar |
 | `assets/weapons/source/build_weapons.py` | `assets/weapons/weapons.glb` | both forms of every trick weapon plus the pistol, in grip space |
 | `assets/arena/source/build_arena.py` | `assets/arena/arena.glb` | the arena pieces (see [arena.md](arena.md)) |
 | `assets/golem/source/render.py` | PNGs | Cycles renders of a rig's actions for checking poses |
@@ -18,7 +18,9 @@ The regenerate commands are in CLAUDE.md.
 - **Axes:** characters face −Y in Blender, with Z up and +X on their left. glTF export turns this into
   Godot's −Z forward / Y up, and the scenes rotate the model 180° so it faces the node's forward.
 - **Rigid skinning:** every mesh part is weighted 1.0 to one bone, with no weight painting. Gaps at
-  joints are hidden by orbs (golem) or overlapping armour (knight).
+  joints are hidden by orbs (golem) or overlapping armour (knight). The one exception is the knight's
+  cape: a single sheet whose weights blend down `cape.1`–`cape.3`, so it bends smoothly when the game's
+  spring bones swing it. The actions leave those bones at rest.
 - **Vertex colours:** all colours are vertex colours. Godot's glTF import ignores them, so
   `ModelUtil.use_vertex_colours()` must be called on every instanced model, or it renders white.
 - **Poses** are rotations in *armature* axes relative to the parent's posed frame.
@@ -27,6 +29,27 @@ The regenerate commands are in CLAUDE.md.
   - `"world_rot"` sets a bone's final orientation directly.
   - `"_ik_left": offset` puts the left hand on the weapon's grip, a two-bone IK solve for two-handed
     poses.
+- **Strikes** (knight): `strike()` builds an attack as rest → windup → hit → follow-through → rest. The hit
+  key eases out (`QUAD`/`EASE_OUT`), so the blade carries on past the hit. `past(a, b, k)` makes the
+  follow-through by extrapolating each bone's a→b move by k. Extra keys (anticipation dips, holds) go in
+  `extra` and never move the windup and hit frames the game syncs to.
+  - **Don't change the windup → hit segment.** It's the game's live frames, so its timing decides what the
+    blade reaches. Easing into the hit leaves the blade near the windup pose for most of those frames;
+    when it was tried, multi-hit skills dropped hits.
+  - A follow-through key turns the hit key from an extreme into a pass-through. Blender's automatic
+    handles then give it speed, which skews the segment the same way, so `strike()` flattens the hit
+    key's handles.
+  - A key's interpolation shapes the segment *after* it, so put easing on the key that starts the move.
+- **Keep gameplay frames as they were (both characters).** Polish keys go outside the live frames and
+  outside the windows a player punishes.
+  - A recovery key on the golem's sweep held its arm somewhere else while the knight counterattacked, and
+    an edge-of-reach hit stopped landing.
+  - After changing an action, run the combat test. To find out why a hit stopped landing, run the old
+    `.glb` (`git show HEAD:assets/...`) against the new one in a temporary test scene.
+- **Golem rocks:** `rock()` displaces a subdivided cube with noise, then slices one to three flat chisel
+  cuts off it (`bisect_plane` plus `holes_fill`). Colours are per corner: darker toward each rock's
+  underside, mottled by noise, and moss in patches on upward faces. `crystal()` grows a six-sided glowing
+  prism; crystals share the core's emissive material, so the game's phase-two glow lights them too.
 - **Timing:** actions are authored at 30 fps. Gameplay timings live in code, and the game stretches
   animations to fit (see `ANIM_MARKS` in [weapons.md](weapons.md) and the frame windows in
   [golem.md](golem.md)).
@@ -47,4 +70,8 @@ are often wrong. Eevee needs a GPU, so `render.py` uses Cycles on the CPU.
 - **Changing an action's keyframes** shifts the windows in `ANIM_MARKS` and the golem's `attacks` frames.
   Update them in the same change.
 - **Glow material:** the golem's glow is found by looking for emissive materials (`_find_glow()`). A
-  remodel must keep one emissive material for the core, eyes and orbs.
+  remodel must keep one emissive material for the core, eyes, orbs and crystals.
+- **Cycles washes out emissive parts** to white in `render.py` previews. Check the crystals' colour in
+  the game's screenshots instead.
+- **Cape material:** it's double-sided (`use_backface_culling = False`, exported as glTF `doubleSided`),
+  because the cape is one sheet.

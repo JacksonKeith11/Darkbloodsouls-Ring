@@ -151,6 +151,15 @@ const BLEND := 0.08
 ## How close to an enemy's critical point you must be to trigger a critical hit.
 @export var critical_reach := 2.4
 
+@export_group("Secondary motion")
+## The cape's spring bones: how hard each link pulls back to the animated pose, how much
+## motion it loses per step, and how strongly it hangs.
+@export var cape_stiffness := 1.2
+@export var cape_drag := 0.45
+@export var cape_gravity := 1.6
+## Seconds for the head to turn toward the lock target (and back when the lock drops).
+@export var head_turn_time := 0.25
+
 var state := State.MOVE
 var state_time := 0.0
 var health: float
@@ -201,6 +210,11 @@ var _last_step_half := -1
 var _swing_sounded := false
 var trail: WeaponTrail
 var whip_rope: WhipRope
+## Where enemies look: about head height. The golem's head tracks it.
+var head_point: Marker3D
+var cape: SpringBoneSimulator3D
+var head_look: LookAtModifier3D
+var _look_target: Marker3D
 
 @onready var model: Node3D = $Model
 @onready var skeleton: Skeleton3D = $Model.find_children("*", "Skeleton3D", true, false)[0]
@@ -220,6 +234,7 @@ func _ready() -> void:
 	for loop_name in [&"Idle", &"Run", &"TwoH_Idle", &"TwoH_Run", &"StrafeL", &"StrafeR", &"TwoH_StrafeL", &"TwoH_StrafeR"]:
 		anim.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
 	_build_weapon_slot()
+	_build_secondary_motion()
 	equip(WeaponData.ORDER[clampi(Game.weapon_index, 0, WeaponData.ORDER.size() - 1)])
 	_play(&"Idle")
 
@@ -281,6 +296,78 @@ func _build_weapon_slot() -> void:
 	whip_rope.anchor = attach
 	whip_rope.visible = false
 	add_child(whip_rope)
+
+
+## Motion the animations don't author: the cape swings on spring bones (it collides with
+## the legs, hips and back), and the head turns toward the lock target. Both are skeleton
+## modifiers, applied on top of whatever animation is playing.
+func _build_secondary_motion() -> void:
+	head_point = Marker3D.new()
+	head_point.name = "HeadPoint"
+	head_point.position = Vector3(0, 1.6, 0)
+	add_child(head_point)
+
+	cape = SpringBoneSimulator3D.new()
+	cape.name = "Cape"
+	skeleton.add_child(cape)
+	cape.setting_count = 1
+	cape.set_root_bone_name(0, "cape.1")
+	cape.set_end_bone_name(0, "cape.3")
+	cape.set_extend_end_bone(0, true)
+	cape.set_end_bone_direction(0, SkeletonModifier3D.BONE_DIRECTION_FROM_PARENT)
+	cape.set_end_bone_length(0, 0.28)
+	cape.set_radius(0, 0.03)
+	cape.set_stiffness(0, cape_stiffness)
+	cape.set_drag(0, cape_drag)
+	cape.set_gravity(0, cape_gravity)
+	for side in ["L", "R"]:
+		var leg := SpringBoneCollisionCapsule3D.new()
+		leg.bone_name = "thigh." + side
+		leg.radius = 0.11
+		leg.height = 0.6
+		leg.position_offset = Vector3(0, 0.21, 0)  # the middle of the thigh, along the bone
+		cape.add_child(leg)
+	var back := SpringBoneCollisionCapsule3D.new()
+	back.bone_name = "spine"
+	back.radius = 0.17
+	back.height = 0.7
+	back.position_offset = Vector3(0, 0.2, 0)
+	cape.add_child(back)
+	var seat := SpringBoneCollisionSphere3D.new()
+	seat.bone_name = "hips"
+	seat.radius = 0.2
+	cape.add_child(seat)
+	cape.set_enable_all_child_collisions(0, true)
+
+	_look_target = Marker3D.new()
+	_look_target.name = "LookTarget"
+	_look_target.top_level = true
+	add_child(_look_target)
+	head_look = LookAtModifier3D.new()
+	head_look.name = "HeadLook"
+	skeleton.add_child(head_look)
+	head_look.bone_name = "head"
+	head_look.forward_axis = SkeletonModifier3D.BONE_AXIS_PLUS_Z  # the model faces +Z inside its 180° turn
+	head_look.primary_rotation_axis = Vector3.AXIS_Y
+	head_look.use_secondary_rotation = true
+	head_look.use_angle_limitation = true
+	head_look.symmetry_limitation = true
+	head_look.primary_limit_angle = deg_to_rad(70.0)
+	head_look.primary_damp_threshold = 0.6
+	head_look.secondary_limit_angle = deg_to_rad(30.0)
+	head_look.secondary_damp_threshold = 0.6
+	head_look.duration = head_turn_time
+	head_look.target_node = head_look.get_path_to(_look_target)
+	head_look.influence = 0.0
+
+
+## The head turns toward the lock target while you're upright and in control of it.
+func _update_head_look(delta: float) -> void:
+	var want := 0.0
+	if lock_target and state in [State.MOVE, State.ATTACK, State.SHOOT, State.DRINK, State.TRANSFORM]:
+		want = 1.0
+		_look_target.global_position = lock_target.get_lock_point()
+	head_look.influence = move_toward(head_look.influence, want, delta / maxf(head_turn_time, 0.01))
 
 
 ## Pick up a weapon (from WeaponData.WEAPONS), in its normal form.
@@ -374,6 +461,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= gravity * delta
 	move_and_slide()
+
+	_update_head_look(delta)
 
 	# the trail follows the blade's edge while it can hit (the whip's cord shows its own motion)
 	trail.emitting = sword_hitbox.active and form != &"whip"

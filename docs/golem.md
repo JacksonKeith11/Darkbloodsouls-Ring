@@ -40,6 +40,12 @@
   the switch happens at the next CHASE or RECOVER, so it never cuts an attack short. It roars (a shove
   with no stagger to its poise), glows hotter, and moves faster. It shortens recovery, chains more and
   adds the Burst.
+- **Feel:**
+  - `head_look` (a `LookAtModifier3D`) turns its head toward `player.head_point` while it chases,
+    recovers or attacks, and eases off when it's dormant, kneeling or dead.
+  - A hit nudges the model 7 cm away from the blow (`_recoil()`) and blinks it with a warm overlay
+    (`_flash()`). The overlay is additive: a blended one, even at 30%, flattened the model into a tan
+    silhouette under the night lighting.
 
 ## Adding a move
 
@@ -50,6 +56,11 @@
 
 ## Gotchas
 
+- **Animation keys are gameplay:**
+  - The hitboxes and hurtboxes ride the bones, so a pose change moves what can hit and be hit.
+  - The recovery after each attack is the player's punish window, so keep the arms' path back to rest
+    as it is (a recovery key on the sweep made counterattacks miss).
+  - Polish idles and the moments after recoveries freely.
 - **Reading frames:** phase two scales animation speed (`_speed()`). Read frames from
   `anim.current_animation_position * FPS`, never from elapsed time.
 - **Roar:** its `weight` is 0, so the AI never picks it. It's started by `_enter_phase_two()`.

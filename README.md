@@ -71,6 +71,11 @@ Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepa
   - Weapons leave a fading trail while they can hit.
   - Hits on the golem throw stone chips and sparks; hits on the knight throw blood.
   - A critical hit adds a big spray and a flash of light.
+- **Secondary motion:**
+  - The knight's cape hangs on spring bones. It billows behind a run, swings through rolls and stays out of
+    the legs and back.
+  - Locked on, the knight's head turns toward the target; the golem's head follows the knight while it's awake.
+  - A hit nudges the golem away from the blow and blinks it warm.
 - **The whip** is a simulated chain of blades that trails behind and curls through each lash. Its hitbox
   stays a straight line along its full reach, so the curl is only visual.
 - **Locked-on movement:** the knight strafes sideways and walks backwards, in one- and two-handed versions.
@@ -271,7 +276,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 124 checks:
+The test runs 127 checks:
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
@@ -288,7 +293,8 @@ The test runs 124 checks:
   catching a roll timed for the normal one, the burst all round), its choices (charging from range,
   stomping loiterers, more delayed slams against rollers, no burst in phase one), combos, backing off, the
   phase-two roar, and a 60-second free fight to check it keeps mixing its moves and never gets stuck.
-- **Polish:** every sound loads, the weapon trail, the whip's curl, strafing and walking backwards.
+- **Polish:** every sound loads, the weapon trail, the whip's curl, strafing and walking backwards, the cape
+  swinging, and both heads turning to their target.
 - **Menus:** settings saving to disk, title → loadout → fight, pause, back and resume, the pause menu after the
   fight ends, back from a post-fight loadout going to the title, and only the first ending getting a banner.
 - **Everything else:** the flask, stamina rules, the golem's poise break and the critical hit, lock-on, one hit per attack,

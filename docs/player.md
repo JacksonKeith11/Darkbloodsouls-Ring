@@ -40,6 +40,15 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
   seeks if it drifts by more than 0.05 s. Change a timing and the animation stretches to match.
   `_anim_prefix()` gives two-handed forms their own idle, run, strafe and quickstep animations.
 
+- **Secondary motion** (`_build_secondary_motion()`) runs as skeleton modifiers on top of the animation:
+  - `cape` is a `SpringBoneSimulator3D` on `cape.1`–`cape.3`. It collides with capsules on the thighs and
+    spine and a sphere on the hips. `cape_stiffness`, `cape_drag` and `cape_gravity` tune it. Upside down
+    in a roll it's nearly 180° from its rest pose relative to the torso, which is correct: it's hanging.
+  - `head_look` is a `LookAtModifier3D` on the head, aimed at `_look_target`, which follows the lock point.
+    Its influence eases to 1 while locked on and upright (MOVE, ATTACK, SHOOT, DRINK, TRANSFORM), and to 0
+    otherwise.
+  - `head_point` is a marker at head height that enemies look at.
+
 ## Directives
 
 - Gameplay timings live in the exported variables and `WeaponData`, never in the animations.
@@ -56,6 +65,11 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
   doesn't move its i-frames.
 - `take_hit()` turns the knight to face the blow and cancels the weapon hitbox. A stagger-0 hit (none
   exist yet) wouldn't interrupt the current state.
+- **Reading modifier output:** a skeleton modifier's result isn't in `get_bone_pose*()` outside its
+  `modification_processed` signal; read there (see the cape check in the combat test). Don't call
+  `get_bone_global_pose()` from `skeleton_updated`.
+- **Bone axes:** the knight's head (and the golem's) faces +Z in skeleton space, because the scene turns
+  the model 180°. That's why the look-at uses `BONE_AXIS_PLUS_Z`.
 - `input_enabled` is off on the title and loadout screens and for 0.2 s after a weapon is chosen, so
   the confirming press doesn't also attack.
 

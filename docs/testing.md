@@ -18,6 +18,9 @@
   - `_reset(distance, weapon, form, behind)` puts both fighters back in a known state.
   - `_lock(on)`, `_roll_forward()` and `_reset_golem_only()`.
   - `_seconds(t)` and `_frames(n)` count physics frames. Never time with real time.
+- **Same start every time:** `_reset()` also puts the golem back at its spawn point. The free fight runs
+  the AI with random choices and leaves it anywhere; checks placed relative to it used to land past the
+  arena wall now and then, and fail on some runs only.
 - **Driving the player:** use `player.request(&"attack")` etc., or `Input.action_press()` for held input
   (movement, a charged heavy).
 - **The menu checks** use a second `main.tscn` instance (`m2`) with menus on, and a standalone
