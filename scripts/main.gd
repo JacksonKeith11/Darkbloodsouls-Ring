@@ -66,6 +66,8 @@ func _ready() -> void:
 	menus.online_pressed.connect(func() -> void: menus.show_online())
 	menus.host_requested.connect(_on_host_requested)
 	menus.join_requested.connect(_on_join_requested)
+	menus.relay_host_requested.connect(_on_relay_host_requested)
+	menus.relay_join_requested.connect(_on_relay_join_requested)
 	menus.lobby_weapon_pressed.connect(func() -> void: menus.show_loadout(Game.weapon_index))
 	menus.lobby_boss_pressed.connect(_on_lobby_boss)
 	menus.lobby_start_pressed.connect(func() -> void: Net.start_fight())
@@ -335,6 +337,22 @@ func _on_join_requested(knight_name: String, address: String, port: int) -> void
 	var err := Net.join(address, port)
 	menus.set_online_status("Connecting to %s:%d..." % [address, port] if err == OK
 		else "Couldn't connect to %s:%d (%s)." % [address, port, error_string(err)])
+
+
+func _on_relay_host_requested(knight_name: String) -> void:
+	Net.my_name = knight_name
+	var err := Net.host_relay()
+	menus.set_online_status("Opening a room on the relay..." if err == OK else "Couldn't reach the relay (%s)." % error_string(err))
+
+
+func _on_relay_join_requested(knight_name: String, room_code: String) -> void:
+	if room_code.strip_edges().length() != 4:
+		menus.set_online_status("A room code is four letters.")
+		return
+	Net.my_name = knight_name
+	var err := Net.join_relay(room_code)
+	menus.set_online_status("Joining room %s..." % room_code.strip_edges().to_upper() if err == OK
+		else "Couldn't reach the relay (%s)." % error_string(err))
 
 
 func _on_lobby_boss() -> void:

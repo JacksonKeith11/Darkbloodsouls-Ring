@@ -5,6 +5,9 @@ extends Node
 ## with its failure count. They run in real time (no --fixed-fps): two free-running headless
 ## processes would simulate at different speeds, while the network runs at wall-clock pace.
 ## The two keep in step with checkpoints (_mark / _wait_peer) sent over the same connection.
+## Add `relay` to go through a relay instead of a direct connection: DBR_RELAY_URL names it (a
+## local copy of the website's app/gamerelay) and DBR_CODE_FILE is where the host leaves the room
+## code for the client (tools/net-test.sh --relay sets both).
 ## With `-- host <boss> shots <dir>` under a display, the host also saves a screenshot of the
 ## fight (both knights, the name tag, the teammate's bar).
 
@@ -40,13 +43,22 @@ func _spawn_main() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	main.start_menus = false
 	add_child(main)
+	# the session ending (the host leaving first) would reload the scene, which here is this test
+	Net.session_ended.disconnect(main._on_session_ended)
 
 
 # ------------------------------------------------------------------ the host
 
 func _host() -> void:
 	Net.my_name = "Host"
-	_check(Net.host(PORT) == OK, "hosting starts")
+	if "relay" in OS.get_cmdline_user_args():
+		_check(Net.host_relay() == OK, "hosting through the relay starts")
+		_check(await _until(func() -> bool: return Net.relay_code != "", 10.0), "the relay gives the room a code (%s)" % Net.relay_code)
+		var f := FileAccess.open(OS.get_environment("DBR_CODE_FILE"), FileAccess.WRITE)
+		f.store_string(Net.relay_code)
+		f.close()
+	else:
+		_check(Net.host(PORT) == OK, "hosting starts")
 	_check(await _until(func() -> bool: return Net.roster.size() == 2, 20.0), "a client joins the lobby")
 	Net.set_boss(boss_id)
 	Net.start_fight()
@@ -139,8 +151,14 @@ func _host_hunter(h: Hunter, replica: Player) -> void:
 
 func _client() -> void:
 	Net.my_name = "Guest"
-	await _seconds(1.0)  # give the host a moment to open the port
-	_check(Net.join("127.0.0.1", PORT) == OK, "joining starts")
+	if "relay" in OS.get_cmdline_user_args():
+		var code_file := OS.get_environment("DBR_CODE_FILE")
+		_check(await _until(func() -> bool: return FileAccess.file_exists(code_file) and FileAccess.get_file_as_string(code_file).length() == 4, 15.0),
+			"the host's room code arrives")
+		_check(Net.join_relay(FileAccess.get_file_as_string(code_file)) == OK, "joining through the relay starts")
+	else:
+		await _seconds(1.0)  # give the host a moment to open the port
+		_check(Net.join("127.0.0.1", PORT) == OK, "joining starts")
 	_check(await _until(func() -> bool: return Net.roster.has(Net.my_id()), 20.0), "the host's roster arrives with this player in it")
 	_check(await _until(func() -> bool: return Net.live and main != null, 20.0), "the fight loads and goes live")
 	await _wait_peer(1)
@@ -168,7 +186,6 @@ func _client() -> void:
 		await _client_hunter(me)
 
 	await _wait_peer(20)
-	Net.session_ended.disconnect(main._on_session_ended)  # leaving would otherwise reload this test
 	Net.leave()
 
 

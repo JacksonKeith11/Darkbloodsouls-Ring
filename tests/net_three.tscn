@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/net_three.gd" id="1_three"]
+
+[node name="NetThree" type="Node"]
+script = ExtResource("1_three")

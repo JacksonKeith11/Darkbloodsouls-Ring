@@ -1,16 +1,32 @@
 # Online co-op
 
-`scripts/net.gd` (autoload `Net`: sessions, the lobby's roster, starting a fight),
+`scripts/net.gd` (autoload `Net`: sessions, the lobby's roster, starting a fight), `scripts/relay_peer.gd`
+(class `RelayPeer`: the relay transport),
 `scripts/knight_net.gd` (class `KnightNet`), `scripts/boss_net.gd` (class `BossNet`), the online parts
 of `scripts/main.gd`, `scripts/player.gd`, `scripts/golem.gd` and `scripts/hunter.gd`, the online and
 lobby screens in `scripts/menus.gd`, and `tests/net_test.gd` with `tools/net-test.sh`.
 
 ## How it works
 
-- **Transport:** Godot's high-level multiplayer over ENet (UDP), up to four knights, port 24680.
-  - The host is peer 1. Others join by IP address: on a LAN, or over the internet if the host forwards
-    UDP 24680 or everyone uses a VPN such as Tailscale.
-  - There's no relay or host migration: if the host leaves, the session ends for everyone.
+- **Two transports for Godot's high-level multiplayer**, up to four knights, the host always peer 1:
+  - **The relay (the default):** `RelayPeer`, a `MultiplayerPeerExtension` over a WebSocket to
+    `wss://jacksonfkeith.com/netrelay/ws`. That's `app/gamerelay` in the website's repo
+    (JacksonKeith11/PersonalWebsite). The host opens a room and gets a four-letter code (`Net.relay_code`);
+    friends join with it. Nobody forwards a port.
+    - The relay is a star: a client's packets go to the host, and the host's to one client, all, or
+      all but one. That's the shape ENet has with a server, so SceneMultiplayer's server relay passes
+      client-to-client traffic through the host, as it does on ENet.
+    - Everything arrives reliably and in order: it's TCP, so the "unreliable" snapshots are too.
+  - **Direct:** ENet over UDP port 24680, by IP address: on a LAN, a forwarded port, or a VPN.
+  - There's no host migration: if the host leaves, the session ends for everyone.
+- **Joining through the relay:** a relay player has no peer id until the relay answers ("hosted" or
+  "joined").
+  - `Net` polls the `RelayPeer` itself until then (`_process`, with a 12 s timeout), and only then makes
+    it `multiplayer.multiplayer_peer`.
+  - The peer holds back its "host connected" event until that next poll (`_held`), so
+    SceneMultiplayer sees it.
+  - A client says hello when peer 1 connects (`_on_connected`, guarded against saying it twice).
+  - The relay's refusals (wrong code, full room, old version) end the session with its message.
 - **The lobby:**
   - `Net.roster` maps each peer id to its name, weapon index and slot. The host owns it and sends it to
     everyone (`_set_roster`), together with the boss it has picked.
@@ -65,8 +81,15 @@ lobby screens in `scripts/menus.gd`, and `tests/net_test.gd` with `tools/net-tes
 
 ## Testing
 
-`tools/net-test.sh [golem|hunter]` runs a real host and client on this machine (both rounds with no
-argument, about two minutes). Run it before pushing any change to the online code. It covers:
+`tools/net-test.sh [--relay] [golem|hunter]` runs a real host and client on this machine for each boss, then a
+round with three knights (`tests/net_three.tscn`: what one client does reaches the other through the
+host). It takes about three minutes; run it before pushing any change to the online code.
+- `--relay` goes through a relay instead of ENet. `DBR_RELAY_URL` must name one: run the website's app
+  (`python3 -m uvicorn app.main:app --port 8765` in that repo, after `pip install -r requirements.txt`),
+  then `DBR_RELAY_URL=ws://127.0.0.1:8765/netrelay/ws tools/net-test.sh --relay`.
+- The host leaves the room code for the client in `DBR_CODE_FILE`.
+
+It covers:
 - joining and the roster;
 - loading in together;
 - replicas of each knight and the boss;
@@ -98,4 +121,11 @@ different speeds. With `-- host golem shots DIR` under a display, the host saves
   instance instead, and disconnects `main._on_session_ended` before leaving, because otherwise the
   reload would restart the test.
 - **Ports in the checks:** the combat test hosts briefly on port 24790 to check the menus;
-  `tools/net-test.sh` uses 24711.
+  `tools/net-test.sh` uses 24711 and 24712.
+- **The relay's protocol has two halves:** `RelayPeer.PROTOCOL` and the website's `relay.PROTOCOL` must
+  match, and the game id `darkbloodsouls` must be in its `GAMES`. A change to the protocol needs both
+  repos, deployed site first.
+- **`MultiplayerPeer` has no public `is_server()`:** use `RelayPeer.is_hosting()` before the peer is
+  handed to the multiplayer API, and `multiplayer.is_server()` after.
+- **Godot's own TLS:** the game connects to `wss://` with Godot's certificate bundle, not the system's.
+  A self-signed local relay needs `ws://`.

@@ -12,8 +12,9 @@ design numbers and the layout; this file covers how to work on it.
   `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 5 minutes, 145+ checks; `-- hunter`
   runs only the Fallen Hunter's).
 - Changing anything online (`net.gd`, `knight_net.gd`, `boss_net.gd`, the online parts of the player,
-  bosses or main), or adding a move or a boss: also run `tools/net-test.sh` (a real host and client,
-  about two minutes). It must end `RESULT: online checks passed`.
+  bosses or main), or adding a move or a boss: also run `tools/net-test.sh` (a real host and clients,
+  about three minutes). It must end `RESULT: online checks passed`. Changing `relay_peer.gd`: run it
+  with `--relay` too, against a local copy of the website's relay (see `docs/online.md`).
 - When a change alters a design number, a control or how something works, update README.md in the same
   commit. Add a check to `tests/combat_test.gd` for each new mechanic.
 - When a change alters how an area works or turns up a new gotcha, update its doc (below) in the same commit.
@@ -32,7 +33,7 @@ front. Read the matching one before changing something in that area:
 | `golem.gd`: AI, the attack table, phase two, poise, parries | `docs/golem.md` |
 | `hunter.gd`, `hunter.tscn`, `boss_data.gd`, boss spawning, adding a boss | `docs/hunter.md` |
 | `hitbox.gd`, `hurtbox.gd`, `debug_shapes.gd`, physics layers, tokens | `docs/hitboxes.md` |
-| `net.gd`, `knight_net.gd`, `boss_net.gd`, anything online, the lobby, `tests/net_test.gd` | `docs/online.md` |
+| `net.gd`, `knight_net.gd`, `boss_net.gd`, `relay_peer.gd`, anything online, the lobby, `tests/net_*.gd` | `docs/online.md` |
 | `main.gd` (game flow), `menus.gd`, `hud.gd`, `stat_bar.gd`, `game.gd` (settings, hit-stop), `ui_style.gd` | `docs/ui.md` |
 | `camera_rig.gd`, `inputs.gd`, bindings | `docs/camera-input.md` |
 | `arena.gd`, `shaders/floor.gdshader`, `build_arena.py`, lighting and the environment in `main.tscn` | `docs/arena.md` |

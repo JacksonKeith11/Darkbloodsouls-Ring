@@ -33,11 +33,13 @@ builds go on GitHub releases, not in git.
 ## Online co-op
 
 From the title choose **Online co-op**:
-- **Hosting:** enter a name and press **Host**. Friends join with your IP address and port 24680. On the
-  same network that just works. Over the internet, forward **UDP port 24680** on your router to your
-  computer, or all use a VPN such as Tailscale and join with its address. Windows asks to allow the game
-  through the firewall the first time you host.
-- **Joining:** enter the host's address and press **Join**.
+- **Hosting:** enter a name and press **Host a room**. The lobby shows a four-letter room code; send it to your
+  friends. It goes through a relay on jacksonfkeith.com, so nobody needs to set up their router.
+- **Joining:** enter your name and the code, and press **Join with the code**.
+- **Direct connection** (without the relay, lower latency): **Host directly** and friends **Join directly**
+  with your IP address and port 24680. That works on the same network, or over the internet if you forward
+  **UDP port 24680** or all use a VPN such as Tailscale. Windows asks to allow the game through the firewall
+  the first time you host directly.
 - **The lobby:** each player picks a weapon; the host picks the boss and starts the fight. Everyone gets a
   cape colour (red, blue, green, gold) and a name tag over their knight.
 - **In the fight:**
@@ -331,7 +333,8 @@ assets/golem/           golem.glb and its Blender script (plus render.py for pre
 assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, spires, rubble) and its Blender script
 assets/sfx/             the generated sound effects
 tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
-tools/net-test.sh       runs the online checks: a real host and client on this machine
+tools/net-test.sh       runs the online checks: a real host and clients on this machine (direct, or through a relay)
+scripts/relay_peer.gd   the relay transport: Godot's multiplayer over a WebSocket to the relay on the website
 tests/                  headless combat test and screenshot scripts
 docs/                   one doc per area (how it works, directives, gotchas), for working on the code
 ```
@@ -379,8 +382,8 @@ The test runs 160 checks (add `-- hunter` to run only the Fallen Hunter's, in ab
 - **Everything else:** the flask, stamina rules, the golem's poise break and the critical hit, lock-on, one hit per attack,
   and death (which also clears the buff readout).
 
-`tools/net-test.sh` runs the online checks: a real host and client on this machine, over localhost, for each boss
-(about two minutes). They cover joining, loading in together, knights and moves replicating, hits judged on the
+`tools/net-test.sh` runs the online checks: a real host and client on this machine, over localhost, for each boss,
+then three knights (about three minutes); `--relay` runs them through a relay instead (see `docs/online.md`). They cover joining, loading in together, knights and moves replicating, hits judged on the
 right machine in both directions, a poise break and a critical hit across the network, the boss's death, and leaving.
 
 The exit code is the number of failures. After adding a script with a new `class_name`, run

@@ -5,6 +5,8 @@ extends Node
 ##
 ##   Net.host()                 start a session (others join with this machine's IP address)
 ##   Net.join("1.2.3.4")        join one
+##   Net.host_relay()           start one through the relay (others join with its room code)
+##   Net.join_relay("ABCD")     join one by code
 ##   Net.set_weapon(i)          your pick, shared with everyone through the roster
 ##   Net.start_fight(boss_id)   (host) everyone loads into the arena
 ##   Net.leave()                end it (if the host leaves, the session ends for everyone)
@@ -18,6 +20,11 @@ signal session_ended(reason: String)
 signal all_loaded
 
 const PORT := 24680
+## The relay on the website (app/gamerelay there). DBR_RELAY_URL overrides it (the tests run a
+## local copy).
+const RELAY_URL := "wss://jacksonfkeith.com/netrelay/ws"
+## How long to wait for the relay to answer.
+const RELAY_TIMEOUT := 12.0
 const MAX_KNIGHTS := 4
 ## Each slot's cape colour (slot 0 is the host).
 const SLOT_COLOURS: Array[Color] = [Color(0.48, 0.08, 0.07), Color(0.12, 0.22, 0.55), Color(0.12, 0.38, 0.16), Color(0.62, 0.46, 0.12)]
@@ -36,13 +43,21 @@ var in_fight := false
 var live := false
 ## How a fight gets loaded. The game reloads the scene; the network test swaps its own instance.
 var load_fight: Callable = func() -> void: get_tree().reload_current_scene()
+## Through the relay: the room's code (shown in the lobby; "" for a direct session).
+var relay_code := ""
 var _loaded := {}
+var _pending: RelayPeer  # a relay connection the relay hasn't answered yet
+var _pending_for := 0.0
+var _greeted := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	multiplayer.connected_to_server.connect(_on_connected)
+	multiplayer.peer_connected.connect(func(id: int) -> void:
+		if id == 1 and not multiplayer.is_server():
+			_on_connected())
 	multiplayer.connection_failed.connect(func() -> void: leave("Couldn't reach the host."))
 	multiplayer.server_disconnected.connect(func() -> void: leave("The host ended the session."))
 
@@ -70,6 +85,65 @@ func host(port := PORT) -> Error:
 	return OK
 
 
+func relay_url() -> String:
+	var url := OS.get_environment("DBR_RELAY_URL")
+	return url if url != "" else RELAY_URL
+
+
+## Open a room on the relay; the lobby shows its code once the relay answers.
+func host_relay() -> Error:
+	var peer := RelayPeer.new()
+	var err := peer.host_room(relay_url())
+	if err != OK:
+		return err
+	_wait_for_relay(peer)
+	peer.room_ready.connect(func(room: String) -> void:
+		relay_code = room
+		_pending = null
+		multiplayer.multiplayer_peer = peer
+		roster = {1: {"name": my_name, "weapon": Game.weapon_index, "slot": 0}}
+		boss_id = Game.boss_id
+		roster_changed.emit())
+	return OK
+
+
+func join_relay(room: String) -> Error:
+	var peer := RelayPeer.new()
+	var err := peer.join_room(relay_url(), room)
+	if err != OK:
+		return err
+	relay_code = room.strip_edges().to_upper()
+	_wait_for_relay(peer)
+	return OK
+
+
+func _wait_for_relay(peer: RelayPeer) -> void:
+	active = true
+	roster = {}
+	_greeted = false
+	_pending = peer
+	_pending_for = 0.0
+	peer.refused.connect(func(reason: String) -> void: leave(reason))
+
+
+## Until the relay answers, this polls the connection itself; then Godot's multiplayer takes it
+## over (a relay player has no peer id before that).
+func _process(delta: float) -> void:
+	if _pending == null:
+		return
+	_pending.poll()
+	if _pending == null:
+		return  # answered (host) or refused during the poll
+	_pending_for += delta
+	var status := _pending.get_connection_status()
+	if status == MultiplayerPeer.CONNECTION_CONNECTED and not _pending.is_hosting():
+		var peer := _pending
+		_pending = null
+		multiplayer.multiplayer_peer = peer
+	elif status == MultiplayerPeer.CONNECTION_DISCONNECTED or _pending_for > RELAY_TIMEOUT:
+		leave("Couldn't reach the relay.")
+
+
 func join(address: String, port := PORT) -> Error:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
@@ -79,6 +153,7 @@ func join(address: String, port := PORT) -> Error:
 	multiplayer.multiplayer_peer = peer
 	active = true
 	roster = {}
+	_greeted = false
 	return OK
 
 
@@ -89,7 +164,11 @@ func leave(reason := "") -> void:
 	live = false
 	in_fight = false
 	roster = {}
+	relay_code = ""
 	_loaded.clear()
+	if _pending:
+		_pending.close()
+		_pending = null
 	if multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -140,6 +219,9 @@ func name_of(id: int) -> String:
 # ------------------------------------------------------------------ messages
 
 func _on_connected() -> void:
+	if _greeted:
+		return
+	_greeted = true
 	_hello.rpc_id(1, my_name, Game.weapon_index)
 
 

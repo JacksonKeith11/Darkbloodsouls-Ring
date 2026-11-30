@@ -16,6 +16,8 @@ signal title_requested
 signal online_pressed
 signal host_requested(knight_name: String, port: int)
 signal join_requested(knight_name: String, address: String, port: int)
+signal relay_host_requested(knight_name: String)
+signal relay_join_requested(knight_name: String, room_code: String)
 signal lobby_weapon_pressed
 signal lobby_boss_pressed
 signal lobby_start_pressed
@@ -34,8 +36,10 @@ var _notice: Label
 var _name_edit: LineEdit
 var _address_edit: LineEdit
 var _port_edit: LineEdit
+var _code_edit: LineEdit
 var _online_status: Label
 var _lobby_status: Label
+var _lobby_code: Label
 var _lobby_list: VBoxContainer
 var _lobby_weapon: Button
 var _lobby_boss: Button
@@ -176,8 +180,14 @@ func refresh_lobby() -> void:
 	_lobby_boss.text = "Boss: " + BossData.BOSSES[Net.boss_id].name
 	_lobby_boss.disabled = not Net.is_host()
 	_lobby_start.visible = Net.is_host()
-	_lobby_status.text = ("Hosting on port %d. Friends join with this computer's IP address." % Net.PORT) if Net.is_host() \
-		else "Connected. Waiting for the host to start the fight."
+	_lobby_code.visible = Net.relay_code != ""
+	_lobby_code.text = Net.relay_code
+	if Net.relay_code != "":
+		_lobby_status.text = "The room code: friends choose Online co-op and join with it." if Net.is_host() \
+			else "Waiting for the host to start the fight."
+	else:
+		_lobby_status.text = ("Hosting on port %d. Friends join with this computer's IP address." % Net.PORT) if Net.is_host() \
+			else "Connected. Waiting for the host to start the fight."
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -477,21 +487,36 @@ func _build_online() -> void:
 	var col := _screen(&"online", 0.8)
 	col.custom_minimum_size = Vector2(620, 0)
 	col.add_child(_title("Online co-op", 44))
-	col.add_child(_text("Fight a boss with up to three friends. One of you hosts; the others join with the\nhost's IP address (on the internet the host forwards UDP port %d, or you all use a VPN\nsuch as Tailscale)." % Net.PORT, 15))
+	col.add_child(_text("Fight a boss with up to three friends. One of you hosts a room;\nthe others join it with its four-letter code.", 15))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 20)
 	grid.add_theme_constant_override("v_separation", 10)
 	col.add_child(grid)
 	_name_edit = _field(grid, "Your name", "Knight")
-	_address_edit = _field(grid, "Host's address", "127.0.0.1")
-	_port_edit = _field(grid, "Port", str(Net.PORT))
-	_button(col, "Host", func() -> void:
-		host_requested.emit(_name_edit.text, _port_edit.text.to_int() if _port_edit.text.is_valid_int() else Net.PORT), 620)
-	_button(col, "Join", func() -> void:
-		join_requested.emit(_name_edit.text, _address_edit.text.strip_edges(), _port_edit.text.to_int() if _port_edit.text.is_valid_int() else Net.PORT), 620)
+	_code_edit = _field(grid, "Room code", "")
+	_code_edit.placeholder_text = "ABCD"
+	_code_edit.max_length = 4
+	_button(col, "Host a room", func() -> void: relay_host_requested.emit(_name_edit.text), 620)
+	_button(col, "Join with the code", func() -> void: relay_join_requested.emit(_name_edit.text, _code_edit.text), 620)
 	_online_status = _text("", 16, Color(1.0, 0.75, 0.5))
 	col.add_child(_online_status)
+	# without the relay: straight to the host's IP address (a LAN, a forwarded port, or a VPN)
+	col.add_child(_text("Direct connection, without the relay: on the same network, or if the host forwards UDP port %d." % Net.PORT, 14))
+	var direct := GridContainer.new()
+	direct.columns = 2
+	direct.add_theme_constant_override("h_separation", 20)
+	direct.add_theme_constant_override("v_separation", 8)
+	col.add_child(direct)
+	_address_edit = _field(direct, "Host's address", "127.0.0.1")
+	_port_edit = _field(direct, "Port", str(Net.PORT))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	col.add_child(row)
+	_button(row, "Host directly", func() -> void:
+		host_requested.emit(_name_edit.text, _port_edit.text.to_int() if _port_edit.text.is_valid_int() else Net.PORT), 304)
+	_button(row, "Join directly", func() -> void:
+		join_requested.emit(_name_edit.text, _address_edit.text.strip_edges(), _port_edit.text.to_int() if _port_edit.text.is_valid_int() else Net.PORT), 304)
 	_button(col, "Back", back, 620)
 
 
@@ -512,6 +537,9 @@ func _build_lobby() -> void:
 	var col := _screen(&"lobby", 0.8)
 	col.custom_minimum_size = Vector2(620, 0)
 	col.add_child(_title("Co-op lobby", 44))
+	_lobby_code = _title("", 54)
+	_lobby_code.add_theme_color_override("font_color", GOLD)
+	col.add_child(_lobby_code)
 	_lobby_status = _text("", 15)
 	col.add_child(_lobby_status)
 	_lobby_list = VBoxContainer.new()
