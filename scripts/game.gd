@@ -26,6 +26,8 @@ var weapon_index := 0
 var boss_id := &"golem"
 ## Bosses beaten at least once (id -> true), saved with the settings; the boss select marks them.
 var felled := {}
+## The knight this machine controls (shakes and sounds are judged from it).
+var local_player: Node3D
 ## After the first fight starts, a retry goes straight to the loadout instead of the title.
 var skip_title := false
 var _hitstop_token := 0

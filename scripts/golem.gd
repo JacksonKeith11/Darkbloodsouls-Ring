@@ -30,7 +30,11 @@ enum State { DORMANT, CHASE, ATTACK, RECOVER, STAGGERED, DEAD }
 
 const FPS := 30.0
 
-@export var player: Player
+## The knight it's after right now: the nearest, unless another has hurt it lately. In
+## co-op it picks again from `players` every so often (_pick_target).
+@export var target: Player
+## Every knight in the fight (main.gd fills this; just the one in single player).
+var players: Array[Player] = []
 ## Shown on the boss bar.
 @export var display_name := "The Mossbound Colossus"
 ## What a weapon striking it sounds and looks like (player.gd reads this).
@@ -70,7 +74,7 @@ var hit_kind := &"stone"
 @export var poise_regen := 20.0
 ## Frames of the Stagger animation (30 fps) when a critical hit can be landed.
 @export var crit_window := Vector2(16, 100)
-## Where the player stands for the critical hit: this far in front of the golem.
+## Where a knight stands for the critical hit: this far in front of the golem.
 @export var crit_distance := 2.1
 
 ## Attacks.
@@ -204,6 +208,8 @@ var _poise_wait := 0.0
 var _crit_taken := false
 var _in_critical := false
 var _recoil_tween: Tween
+var _threat := {}  # knight -> recent damage it has dealt, decaying
+var _retarget_left := 0.0
 var head_look: LookAtModifier3D
 var _glow_mats: Array[BaseMaterial3D] = []
 var _glow_base := 1.0
@@ -288,7 +294,7 @@ func _build_boxes() -> void:
 	attach.call("chest").add_child(_core_light)
 
 
-## Its head follows the player (about head height) while it's awake and on its feet.
+## Its head follows the target (about head height) while it's awake and on its feet.
 func _build_head_look() -> void:
 	head_look = LookAtModifier3D.new()
 	head_look.name = "HeadLook"
@@ -305,8 +311,8 @@ func _build_head_look() -> void:
 	head_look.secondary_damp_threshold = 0.6
 	head_look.duration = 0.35
 	head_look.influence = 0.0
-	if player and player.head_point:
-		head_look.target_node = head_look.get_path_to(player.head_point)
+	if target and target.head_point:
+		head_look.target_node = head_look.get_path_to(target.head_point)
 
 
 func _shape(radius: float, height: float) -> CollisionShape3D:
@@ -352,14 +358,16 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	for k in _cooldowns:
 		_cooldowns[k] = maxf(_cooldowns[k] - delta, 0.0)
-	_watch_player(delta)
+	if ai_enabled:
+		_pick_target(delta)
+	_watch_target(delta)
 	if _phase_pending and state in [State.CHASE, State.RECOVER]:
 		_enter_phase_two()
 
 	match state:
 		State.DORMANT:
 			_stop()
-			if ai_enabled and player and _to_player().length() < aggro_range:
+			if ai_enabled and target and _to_target().length() < aggro_range:
 				_awaken()
 		State.CHASE:
 			_chase(delta)
@@ -381,7 +389,7 @@ func _physics_process(delta: float) -> void:
 			poise = minf(poise + poise_regen * delta, max_poise)
 	if phase == 2 and state != State.ATTACK and state != State.DEAD:
 		_set_glow(2.2 + 0.4 * sin(_clock * 3.0))  # the core throbs in phase two
-	var look := 1.0 if state in [State.CHASE, State.RECOVER, State.ATTACK] and player and player.is_alive() else 0.0
+	var look := 1.0 if state in [State.CHASE, State.RECOVER, State.ATTACK] and target and target.is_alive() else 0.0
 	head_look.influence = move_toward(head_look.influence, look, delta * 2.5)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
@@ -399,18 +407,52 @@ func _awaken() -> void:
 	awakened.emit()
 
 
-## Keep track of what the player is doing: rolls in the last few seconds, and how long
-## they've been at its side or back.
-func _watch_player(delta: float) -> void:
-	if player == null:
+## Every 1.5 s, or when its knight falls, go after the nearest living knight, favouring
+## whoever has been hurting it. A 2 m margin keeps it from flip-flopping between two.
+func _pick_target(delta: float) -> void:
+	for k in _threat.keys():
+		_threat[k] = maxf(_threat[k] - 40.0 * delta, 0.0)
+	_retarget_left -= delta
+	var lost := target == null or not is_instance_valid(target) or not target.is_alive()
+	if not lost and _retarget_left > 0.0:
 		return
-	var dodging := player.state in [Player.State.ROLL, Player.State.QUICKSTEP, Player.State.BACKSTEP]
-	if dodging and _last_player_state != player.state:
+	_retarget_left = 1.5
+	var best: Player = null
+	var best_score := INF
+	var current := INF
+	for k in players:
+		if not is_instance_valid(k) or not k.is_alive():
+			continue
+		var score := global_position.distance_to(k.global_position) - minf(float(_threat.get(k, 0.0)) * 0.03, 4.0)
+		if k == target:
+			current = score
+		if score < best_score:
+			best_score = score
+			best = k
+	if best and (lost or best_score < current - 2.0):
+		set_target(best)
+
+
+func set_target(k: Player) -> void:
+	target = k
+	_rolls.clear()
+	_behind_time = 0.0
+	if head_look and k and k.head_point:
+		head_look.target_node = head_look.get_path_to(k.head_point)
+
+
+## Keep track of what the target is doing: rolls in the last few seconds, and how long
+## they've been at its side or back.
+func _watch_target(delta: float) -> void:
+	if target == null:
+		return
+	var dodging := target.state in [Player.State.ROLL, Player.State.QUICKSTEP, Player.State.BACKSTEP]
+	if dodging and _last_player_state != target.state:
 		_rolls.append(_clock)
-	_last_player_state = player.state
+	_last_player_state = target.state
 	while not _rolls.is_empty() and _clock - _rolls[0] > 3.0:
 		_rolls.pop_front()
-	var to := _to_player()
+	var to := _to_target()
 	if to.length() < 4.0 and _angle_to(to) > deg_to_rad(70.0):
 		_behind_time += delta
 	else:
@@ -426,11 +468,11 @@ func _speed() -> float:
 
 
 func _chase(delta: float) -> void:
-	if not ai_enabled or player == null or not player.is_alive():
+	if not ai_enabled or target == null or not target.is_alive():
 		_stop()
 		_play(&"Idle")
 		return
-	var to := _to_player()
+	var to := _to_target()
 	var dist := to.length()
 	var angle := _angle_to(to)
 	# turn faster when you're behind it, and in phase two
@@ -462,7 +504,7 @@ func _chase(delta: float) -> void:
 
 ## Crowded in front: start backing off, and keep going until there's room (or 1.2 s pass).
 func _wants_space(dist: float, angle: float, delta: float) -> bool:
-	if not ai_enabled or player == null or angle > deg_to_rad(60.0):
+	if not ai_enabled or target == null or angle > deg_to_rad(60.0):
 		_backing_left = 0.0
 		return false
 	if dist < personal_space and _backing_left <= 0.0:
@@ -486,7 +528,7 @@ func _back_off() -> void:
 
 func _recover(delta: float) -> void:
 	anim.speed_scale = 1.0
-	var to := _to_player()
+	var to := _to_target()
 	_turn_toward(to, turn_rate * 0.6 * _speed(), delta)
 	if _wants_space(to.length(), _angle_to(to), delta):
 		_back_off()
@@ -497,7 +539,7 @@ func _recover(delta: float) -> void:
 		_enter(State.CHASE)
 
 
-## Pick an attack for the player at this distance and angle (radians), or none.
+## Pick an attack for the target at this distance and angle (radians), or none.
 func choose_attack(dist: float, angle: float) -> StringName:
 	var ang := rad_to_deg(angle)
 	var options: Array[StringName] = []
@@ -516,7 +558,7 @@ func choose_attack(dist: float, angle: float) -> StringName:
 			w *= 10.0  # don't hide at its heels
 		if key == &"DelayedSlam" and recent_rolls() >= 2:
 			w *= 4.0  # catch panic rolls
-		if player and player.state == Player.State.DRINK and key in [&"Charge", &"Sweep", &"Slam"]:
+		if target and target.state == Player.State.DRINK and key in [&"Charge", &"Sweep", &"Slam"]:
 			w *= 3.0  # punish healing
 		if key == &"Burst" and dist < 3.5:
 			w *= 2.0
@@ -584,8 +626,8 @@ func _attack(delta: float) -> void:
 			_hold_done = true
 	anim.speed_scale = 0.0 if holding else _speed()
 
-	if (frame < a.track_until or holding) and player:
-		_turn_toward(_to_player(), a.track_rate * _speed(), delta)
+	if (frame < a.track_until or holding) and target:
+		_turn_toward(_to_target(), a.track_rate * _speed(), delta)
 	for key in hitboxes:
 		var w: Vector2 = a.windows.get(key, Vector2(-1, -1))
 		hitboxes[key].active = frame >= w.x and frame < w.y
@@ -632,12 +674,12 @@ func _attack(delta: float) -> void:
 
 ## Go straight into the attack's follow-up, if it has one and the dice and distance allow.
 func _try_chain(a: Dictionary) -> bool:
-	if not a.has("chain") or not ai_enabled or player == null or not player.is_alive() or _phase_pending:
+	if not a.has("chain") or not ai_enabled or target == null or not target.is_alive() or _phase_pending:
 		return false
 	var next: StringName = a.chain.next
 	var chance: float = a.chain.chance[phase - 1] if force_chain < 0.0 else force_chain
 	var b: Dictionary = attacks[next]
-	var to := _to_player()
+	var to := _to_target()
 	if randf() >= chance or to.length() > b.range.y + 0.5 or phase < b.phase:
 		return false
 	start_attack(next)
@@ -645,12 +687,14 @@ func _try_chain(a: Dictionary) -> bool:
 
 
 func _on_impact(kind: StringName) -> void:
-	var dist := player.global_position.distance_to(global_position) if player else 10.0
+	# shake by how close the knight on this screen is
+	var viewer: Node3D = Game.local_player if is_instance_valid(Game.local_player) else target
+	var dist := viewer.global_position.distance_to(global_position) if viewer else 10.0
 	match kind:
 		&"slam":
 			var at: Vector3 = hitboxes[&"shockwave"].global_position
 			at.y = 0.05
-			Game.shake(clampf(0.9 - player.global_position.distance_to(at) * 0.07, 0.15, 0.9) if player else 0.5)
+			Game.shake(clampf(0.9 - viewer.global_position.distance_to(at) * 0.07, 0.15, 0.9) if viewer else 0.5)
 			Sfx.play(&"slam_impact", at, 3.0, 0.03)
 			Fx.dust(get_parent(), at, 1.4)
 		&"stomp":
@@ -708,6 +752,8 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	if hitbox.token != 0 and hitbox.token == _last_hit_token:
 		return false
 	_last_hit_token = hitbox.token
+	if hitbox.source is Player:
+		_threat[hitbox.source] = float(_threat.get(hitbox.source, 0.0)) + hitbox.damage * hurt.damage_multiplier
 	health = maxf(health - hitbox.damage * hurt.damage_multiplier, 0.0)
 	health_changed.emit(health, max_health)
 	_flash()
@@ -781,7 +827,7 @@ func get_crit_point() -> Vector3:
 	return global_position + _forward() * crit_distance
 
 
-## The player has started a critical hit: hold the kneel until it's over.
+## A knight has started a critical hit: hold the kneel until it's over.
 func begin_critical() -> void:
 	_crit_taken = true
 	_in_critical = true
@@ -859,10 +905,10 @@ func get_lock_point() -> Vector3:
 	return _lock_marker.global_position
 
 
-func _to_player() -> Vector3:
-	if player == null:
+func _to_target() -> Vector3:
+	if target == null:
 		return Vector3.ZERO
-	var v := player.global_position - global_position
+	var v := target.global_position - global_position
 	v.y = 0.0
 	return v
 

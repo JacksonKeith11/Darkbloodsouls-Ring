@@ -28,6 +28,12 @@
   - Burst is ×2 up close.
   - A move used twice running is ×0.25.
   - Beyond 5.2 m it may just keep walking.
+- **Targets:** `target` is the knight it's after; `players` is everyone (main.gd fills it).
+  - `_pick_target()` re-picks every 1.5 s, or at once when its knight falls. It goes for the nearest
+    living knight, favouring recent damage (`_threat`, which decays).
+  - A 2 m margin stops it flip-flopping between two knights.
+  - `set_target()` also points the head-look at the new knight and clears what it learned about the old
+    one (recent rolls, time spent behind it).
 - **Personal space:** crowding its front makes it back off for up to 1.2 s (`_wants_space`).
 - **Hitboxes and hurtboxes** are built in `_build_boxes()` from `hitbox_defs` and `hurtbox_defs`.
   - They hang on `BoneAttachment3D`s, or on the golem itself when `bone` is `""`.

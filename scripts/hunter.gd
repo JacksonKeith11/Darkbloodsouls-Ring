@@ -27,8 +27,11 @@ signal phase_changed(phase: int)
 signal poise_broken
 signal parried
 
-## The player it hunts.
+## The knight it's after right now. In co-op it picks again from `players` every so often:
+## the nearest, unless another has hurt it lately (_pick_target).
 @export var target: Player
+## Every knight in the fight (main.gd fills this).
+var players: Array[Player] = []
 @export var display_name := "The Fallen Hunter"
 ## Off: it stands still (the title screen, and the tests until they want it to fight).
 @export var ai_enabled := true
@@ -99,6 +102,8 @@ var _combo_asked := -1
 var _hold_heavy_until := 0.0
 var _seen_swing := -1
 var _phase_pending := false
+var _threat := {}
+var _retarget_left := 0.0
 var _frenzy_move: Dictionary
 var _flash_mat: StandardMaterial3D
 var _flash_tween: Tween
@@ -202,7 +207,11 @@ func _start_attack(m: Dictionary) -> void:
 # ------------------------------------------------------------------ the AI
 
 func _think(delta: float) -> void:
-	if not ai_enabled or target == null:
+	if not ai_enabled:
+		_ai_move = Vector3.ZERO
+		return
+	_pick_target(delta)
+	if target == null:
 		_ai_move = Vector3.ZERO
 		return
 	if not _awake:
@@ -227,6 +236,35 @@ func _think(delta: float) -> void:
 		return
 	_think_left = think_interval.x if phase == 1 else think_interval.y
 	_decide()
+
+
+## Every 1.5 s, or when its knight falls, go after the nearest living knight, favouring
+## whoever has been hurting it (a 2 m margin keeps it from flip-flopping).
+func _pick_target(delta: float) -> void:
+	for k in _threat.keys():
+		_threat[k] = maxf(_threat[k] - 40.0 * delta, 0.0)
+	_retarget_left -= delta
+	var lost := target == null or not is_instance_valid(target) or not target.is_alive()
+	if not lost and _retarget_left > 0.0:
+		return
+	_retarget_left = 1.5
+	var best: Player = null
+	var best_score := INF
+	var current := INF
+	for k in players:
+		if not is_instance_valid(k) or not k.is_alive():
+			continue
+		var score := global_position.distance_to(k.global_position) - minf(float(_threat.get(k, 0.0)) * 0.03, 4.0)
+		if k == target:
+			current = score
+		if score < best_score:
+			best_score = score
+			best = k
+	if best and (lost or best_score < current - 2.0):
+		target = best
+		_seen_swing = -1
+		if _awake:
+			_set_lock(best)
 
 
 func _wake() -> void:
@@ -426,6 +464,8 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 		return false
 	_last_hit_token = hitbox.token
 	var damage := minf(hitbox.damage * hurt.damage_multiplier, health)
+	if hitbox.source is Player:
+		_threat[hitbox.source] = float(_threat.get(hitbox.source, 0.0)) + damage
 	health -= damage
 	health_changed.emit(health, max_health)
 	var away := global_position - hitbox.global_position

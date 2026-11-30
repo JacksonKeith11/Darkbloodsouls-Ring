@@ -18,6 +18,8 @@ The README has its numbers.
   - It's in the `enemy` and `lock_target` groups.
 - **Its look** is built at runtime in `_dress()`: the knight's duplicated materials tinted dark, an additive
   hit-flash overlay, and a glowing visor slit and light on a `BoneAttachment3D` on the head.
+- **Targets:** like the golem, it re-picks `target` from `players` (`_pick_target`): the nearest living
+  knight, favouring whoever has been hurting it, with a 2 m margin.
 - **The AI** (`_think`, every `think_interval`):
   - `_steer()` turns `_mode` (approach, retreat, circle) into a direction. A requested dodge overrides it
     for 0.35 s, so the dodge goes the way it meant.

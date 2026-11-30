@@ -84,9 +84,9 @@ script = ExtResource("7_arena")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
 camera_rig = NodePath("../CameraRig")
 
-[node name="Golem" parent="." node_paths=PackedStringArray("player") instance=ExtResource("3_golem")]
+[node name="Golem" parent="." node_paths=PackedStringArray("target") instance=ExtResource("3_golem")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -4)
-player = NodePath("../Player")
+target = NodePath("../Player")
 
 [node name="CameraRig" type="Node3D" parent="." node_paths=PackedStringArray("player")]
 script = ExtResource("4_cam")

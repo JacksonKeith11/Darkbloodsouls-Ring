@@ -17,6 +17,15 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
 - **`main.gd` holds the phase** (TITLE, LOADOUT, FIGHT, OVER) and listens to the menus' signals.
 - **Reloading:** retry, restart and quit to title all call `reload_current_scene()`. `Game.skip_title`
   decides whether the reload opens on the title or the loadout. `Game.weapon_index` keeps the last pick.
+- **The party:** `players` holds every knight; `player` is the one this machine controls
+  (`Game.local_player`).
+  - `_bind_party()` hands the list to the boss and scales its health: +75% per extra knight. Call it
+    again when the party changes. The HUD's damage count ignores the rescale.
+  - `_end_fight()` decides the outcome: lost when every knight is down, won when the boss falls. The
+    first ending counts, so a boss felled after the last knight fell isn't marked felled.
+  - A knight who falls while others fight on watches through a teammate's camera
+    (`camera_rig.player`).
+  - The HUD shows the banner when told to (`show_outcome()`).
 - **Pause** works in FIGHT and OVER, so after the fight there's still a way to the title or out of the
   game. Alt-tabbing away pauses too.
 - **Back with nothing behind:** opened after a retry (or a boss reload), the loadout has no history.

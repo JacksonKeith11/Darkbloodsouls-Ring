@@ -37,6 +37,7 @@ var _clock := 0.0
 var _hurt_flash := 0.0
 var _player_hp := 0.0
 var _boss_hp := 0.0
+var _boss_max := 0.0
 var _boss_dealt := 0.0
 var _boss_dealt_left := 0.0
 
@@ -150,7 +151,6 @@ func _ready() -> void:
 			_hurt_flash = 0.5
 		_player_hp = v)
 	player.stamina_changed.connect(st_bar.set_values)
-	player.died.connect(_on_player_died)
 	player.flasks_changed.connect(_set_flasks)
 	player.rally_changed.connect(hp_bar.set_extra)
 	player.weapon_changed.connect(_set_weapon)
@@ -173,9 +173,9 @@ func bind_boss(b: Node3D) -> void:
 	boss_bar.set_values(b.health, b.max_health)
 	b.health_changed.connect(boss_bar.set_values)
 	_boss_hp = b.health
+	_boss_max = b.max_health
 	b.health_changed.connect(_on_boss_health)
 	b.awakened.connect(_on_boss_awake)
-	b.died.connect(_on_boss_died)
 	b.phase_changed.connect(_on_boss_phase)
 
 
@@ -283,13 +283,15 @@ func _process(delta: float) -> void:
 
 
 ## Adds a hit to the running count by the boss's name; it fades after a pause in the hits.
-func _on_boss_health(value: float, _max_value: float) -> void:
-	if value < _boss_hp:
+func _on_boss_health(value: float, max_value: float) -> void:
+	# a change of maximum (scaling to the party) isn't damage
+	if value < _boss_hp and is_equal_approx(max_value, _boss_max):
 		_boss_dealt += _boss_hp - value
 		_boss_dealt_left = 1.6
 		boss_damage.text = "%d" % roundi(_boss_dealt)
 		boss_damage.modulate.a = 1.0
 	_boss_hp = value
+	_boss_max = max_value
 
 
 func _draw_reticle() -> void:
@@ -321,6 +323,14 @@ func _on_boss_phase(_phase: int) -> void:
 	boss_bar.fill = Color(0.85, 0.22, 0.04)
 	boss_bar.queue_redraw()
 	boss_label.add_theme_color_override("font_color", Color(1.0, 0.7, 0.45))
+
+
+## The fight is over (main.gd decides when): the defeat or victory banner.
+func show_outcome(victory: bool) -> void:
+	if victory:
+		_on_boss_died()
+	else:
+		_on_player_died()
 
 
 func _on_player_died() -> void:

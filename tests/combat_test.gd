@@ -633,6 +633,38 @@ func _ready() -> void:
 	_check(is_equal_approx(cfg.get_value("settings", "mouse_sensitivity", 0.0), 1.7), "settings save to disk")
 	Game.set_setting("mouse_sensitivity", old)
 
+	# --- a party of two: the boss scales, picks its target, and the fight goes on when one falls
+	await _reset(10.0)
+	var base_health := golem.max_health
+	var ally: Player = load("res://scenes/player.tscn").instantiate()
+	ally.name = "Ally"
+	ally.input_enabled = false
+	main.add_child(ally)
+	main.players.append(ally)
+	main._bind_party()
+	_check(is_equal_approx(golem.max_health, base_health * 1.75) and is_equal_approx(golem.health, golem.max_health),
+		"with two knights the boss has 75%% more health (%.0f)" % golem.max_health)
+	ally.global_position = golem.global_position + golem._forward() * 3.0 + Vector3(1.5, 0, 0)
+	ally.reset_physics_interpolation()
+	golem.set_target(player)
+	golem._retarget_left = 0.0
+	golem.ai_enabled = true
+	await _frames(3)
+	golem.ai_enabled = false
+	_check(golem.target == ally, "it goes after the nearer knight")
+	main.phase = main.Phase.FIGHT  # an earlier check ended the fight
+	player._die()
+	await _frames(2)
+	_check(main.phase != main.Phase.OVER and main.camera_rig.player == ally,
+		"one knight down: the fight goes on, and the camera follows the one still standing")
+	main.camera_rig.player = player
+	main.players.erase(ally)
+	ally.queue_free()
+	main._bind_party()
+	golem.set_target(player)
+	await _reset(3.0)
+	_check(is_equal_approx(golem.max_health, base_health), "alone again, its health is back to normal")
+
 	# --- the HUD's feedback: a run of hits counted by the boss's name, a red edge when you're low
 	await _reset(1.8)
 	var hud_fb = main.get_node("HUD")
@@ -671,7 +703,7 @@ func _ready() -> void:
 	main.pause()
 	_check(get_tree().paused and main.menus.current() == &"pause", "the pause menu opens after the fight is over")
 	main.resume()
-	_check(Game.felled.has(&"golem"), "felling a boss marks it on the boss select")
+	_check(not Game.felled.has(&"golem") or felled_before.has(&"golem"), "a boss that falls after you've died isn't marked felled")
 	Game.felled = felled_before
 	Game.save_settings()
 
@@ -892,6 +924,7 @@ func _hunter_checks() -> void:
 	await _seconds(0.6)
 	_check(not hunter.is_alive() and not hunter.is_in_group("lock_target") and hunter_main.phase == hunter_main.Phase.OVER,
 		"felling it ends the fight")
+	_check(Game.felled.has(&"hunter"), "felling a boss marks it on the boss select")
 	Game.felled = felled_before
 	Game.save_settings()
 	hunter_main.queue_free()

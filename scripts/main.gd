@@ -6,6 +6,11 @@ extends Node3D
 ## The golem stands in main.tscn; when another boss is chosen (Game.boss_id), it's swapped
 ## for that boss's scene before anything binds to it. Choosing a different boss reloads the
 ## scene straight to the loadout.
+##
+## Every knight in the fight is in `players` (one in single player; `player` is the one this
+## machine controls). The boss picks its targets from that list, and its health scales with
+## its length. The fight is lost when every knight is down and won when the boss falls; a
+## knight who falls while others fight on watches through a teammate's camera.
 
 enum Phase { TITLE, LOADOUT, FIGHT, OVER }
 
@@ -18,6 +23,8 @@ var _can_retry := false
 @onready var hud = $HUD
 @onready var menus = $Menus
 @onready var player: Player = $Player
+## Every knight in the fight, this machine's first.
+var players: Array[Player] = []
 ## The boss of this fight (the Golem, or whichever BossData entry Game.boss_id names).
 var boss: Node3D
 var boss_id := &"golem"
@@ -28,12 +35,12 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	boss = _spawn_boss()
+	players = [player]
+	Game.local_player = player
+	_bind_party()
 	hud.bind_boss(boss)
 	hud.retry_ready.connect(func() -> void: _can_retry = true)
-	player.died.connect(func() -> void: phase = Phase.OVER)
-	boss.died.connect(func() -> void:
-		Game.mark_felled(boss_id)
-		phase = Phase.OVER)
+	boss.died.connect(func() -> void: _end_fight(true))
 	menus.start_pressed.connect(_to_boss_select)
 	menus.boss_chosen.connect(_on_boss_chosen)
 	menus.loadout_chosen.connect(_on_loadout_chosen)
@@ -57,6 +64,9 @@ func _ready() -> void:
 		menus.show_title()
 
 
+## Extra boss health per knight beyond the first.
+const BOSS_HEALTH_PER_KNIGHT := 0.75
+
 ## Swap the golem for the chosen boss, standing where it stood and facing the player.
 func _spawn_boss() -> Node3D:
 	var golem: Node3D = $Golem
@@ -76,6 +86,44 @@ func _spawn_boss() -> Node3D:
 		b.model.rotation.y = PI  # knights turn their model, not their body (player.gd)
 		b.reset_physics_interpolation()
 	return b
+
+
+## Hand the party to the boss and scale its health to it. Call again when the party changes.
+func _bind_party() -> void:
+	for k in players:
+		if not k.has_meta("in_party"):
+			k.set_meta("in_party", true)
+			k.died.connect(_on_knight_died.bind(k))
+	boss.players = players
+	if boss.target == null or not players.has(boss.target):
+		if boss is Golem:
+			boss.set_target(players[0])
+		else:
+			boss.target = players[0]
+	if not boss.has_meta("base_health"):
+		boss.set_meta("base_health", boss.max_health)
+	var scaled: float = boss.get_meta("base_health") * (1.0 + BOSS_HEALTH_PER_KNIGHT * (players.size() - 1))
+	boss.health = boss.health / maxf(boss.max_health, 1.0) * scaled
+	boss.max_health = scaled
+	boss.health_changed.emit(boss.health, boss.max_health)
+
+
+func _on_knight_died(k: Player) -> void:
+	var standing := players.filter(func(p: Player) -> bool: return is_instance_valid(p) and p.is_alive())
+	if standing.is_empty():
+		_end_fight(false)
+	elif k == camera_rig.player:
+		camera_rig.player = standing[0]  # watch a teammate fight on
+
+
+## The first ending counts: a boss felled after the last knight fell doesn't.
+func _end_fight(victory: bool) -> void:
+	if phase == Phase.OVER:
+		return
+	phase = Phase.OVER
+	if victory:
+		Game.mark_felled(boss_id)
+	hud.show_outcome(victory)
 
 
 func _to_boss_select() -> void:
