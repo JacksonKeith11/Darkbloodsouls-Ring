@@ -7,6 +7,10 @@ extends Control
 @export var trail_color := Color(0.85, 0.72, 0.4)
 @export var back := Color(0.0, 0.0, 0.0, 0.6)
 @export var edge := Color(0.8, 0.75, 0.62, 0.55)
+## Drawn right after the fill: the health bar uses it for rally (health you can win back).
+@export var extra_color := Color(0.95, 0.5, 0.12)
+
+var extra := 0.0
 
 var value := 100.0
 var max_value := 100.0
@@ -22,6 +26,11 @@ func set_values(v: float, m: float) -> void:
 	max_value = m
 	if _trail < value:
 		_trail = value
+	queue_redraw()
+
+
+func set_extra(v: float) -> void:
+	extra = v
 	queue_redraw()
 
 
@@ -41,5 +50,9 @@ func _draw() -> void:
 	var w := inner.size.x
 	if max_value > 0.0:
 		draw_rect(Rect2(inner.position, Vector2(w * clampf(_trail / max_value, 0, 1), inner.size.y)), trail_color)
-		draw_rect(Rect2(inner.position, Vector2(w * clampf(value / max_value, 0, 1), inner.size.y)), fill)
+		var fill_w := w * clampf(value / max_value, 0, 1)
+		if extra > 0.0:
+			var extra_w := w * clampf((value + extra) / max_value, 0, 1) - fill_w
+			draw_rect(Rect2(inner.position + Vector2(fill_w, 0), Vector2(extra_w, inner.size.y)), extra_color)
+		draw_rect(Rect2(inner.position, Vector2(fill_w, inner.size.y)), fill)
 	draw_rect(r, edge, false, 1.0)

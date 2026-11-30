@@ -28,9 +28,10 @@ func _ready() -> void:
 	_button("attack", JOY_BUTTON_RIGHT_SHOULDER)
 	# heavy attack: Shift + left mouse (read in player.gd), RT
 	_axis("heavy_attack", JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	# block: right mouse, LB
-	_mouse("block", MOUSE_BUTTON_RIGHT)
-	_button("block", JOY_BUTTON_LEFT_SHOULDER)
+	# transform the trick weapon: right mouse or F, LB
+	_mouse("transform", MOUSE_BUTTON_RIGHT)
+	_keys("transform", [KEY_F])
+	_button("transform", JOY_BUTTON_LEFT_SHOULDER)
 	# drink from the flask: R, X
 	_keys("use_item", [KEY_R])
 	_button("use_item", JOY_BUTTON_X)

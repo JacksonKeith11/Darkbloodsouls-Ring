@@ -1,18 +1,41 @@
 extends Node3D
-## The arena: builds the ring of pillars, and restarts the fight after a death or a win.
+## The arena: builds the ring of pillars, shows the loadout screen before the fight, and
+## restarts after a death or a win.
 
 @export var arena_radius := 22.0
 @export var pillar_count := 20
+## Off: skip the loadout screen and fight with the last weapon picked (used by the tests).
+@export var show_loadout := true
 
 var _can_retry := false
 
 @onready var hud = $HUD
+@onready var player: Player = $Player
+@onready var golem: Golem = $Golem
 
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
 	_build_ring()
 	hud.retry_ready.connect(func() -> void: _can_retry = true)
+	if show_loadout:
+		# hold the fight until a weapon is chosen
+		player.input_enabled = false
+		golem.ai_enabled = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		hud.loadout_chosen.connect(_on_loadout_chosen)
+		hud.show_loadout(Game.weapon_index)
+
+
+func _on_loadout_chosen(index: int) -> void:
+	Game.weapon_index = index
+	player.equip(WeaponData.ORDER[index])
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	golem.ai_enabled = true
+	# a beat before control returns, so the confirming press doesn't also roll or attack
+	await get_tree().create_timer(0.2).timeout
+	player.input_enabled = true
 
 
 func _unhandled_input(event: InputEvent) -> void:

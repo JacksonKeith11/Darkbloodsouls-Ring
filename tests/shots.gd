@@ -1,77 +1,55 @@
 extends Node
-## Renders screenshots of the main moves (needs a display, not --headless):
+## Renders screenshots (needs a display, not --headless):
 ##   godot --fixed-fps 60 res://tests/shots.tscn -- OUT_DIR
+## The loadout screen, each trick weapon in both forms mid-swing, rally on the health bar,
+## and the critical hit.
 var out := "user://"
 var p: Player
 var g: Golem
+var main: Node3D
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]
-	var main = load("res://scenes/main.tscn").instantiate()
+	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	p = main.get_node("Player")
 	g = main.get_node("Golem")
+	await _f(30)
+	await _shot("01_loadout")
+	main.get_node("HUD")._choose(0)
 	g.ai_enabled = false
-	await _f(30)
-	await _shot("01_start")
+	await _f(20)
 
-	_place(3.4, 1.0)
-	p.toggle_lock()
-	g._awaken()
-	await _f(60)
-	g.start_attack(&"Slam")
-	await _f(int(34 / 30.0 * 60))
-	await _shot("02_slam_windup")
+	var n := 2
+	for w in WeaponData.ORDER:
+		for f in 2:
+			_place(2.6, 1.6)
+			p.equip(w)
+			if f == 1:
+				p._set_form(1)
+			await _f(30)
+			p.request(&"attack" if f == 0 else &"heavy")
+			var m: Dictionary = p.form_data().light[0] if f == 0 else p.form_data().heavy
+			await _f(int((m.windup + m.active * 0.5) * 60))
+			n += 1
+			await _shot("%02d_%s" % [n, p.form])
+			await _f(80)
 
+	# rally: take a hit, then the orange segment shows on the health bar
 	_place(2.6, 0.0)
-	await _f(30)
-	Input.action_press("block")
+	p.equip(&"saw_cleaver")
 	await _f(20)
 	g.start_attack(&"Sweep")
-	await _f(int(40 / 30.0 * 60))
-	await _shot("03_block_sweep")
-	Input.action_release("block")
+	await _f(int(1.6 * 60))
+	await _shot("11_rally")
 	await _f(60)
-
-	_place(3.0, 1.0)
-	await _f(30)
-	Input.action_press("move_right")
-	p.request(&"roll")
-	await _f(12)
-	Input.action_release("move_right")
-	await _shot("04_roll")
-	await _f(40)
-
-	_place(2.0, 0.0)
-	await _f(20)
-	Input.action_press("heavy_attack")
-	p.request(&"heavy")
-	await _f(40)
-	await _shot("05_heavy_charge")
-	Input.action_release("heavy_attack")
-	await _f(80)
-
-	# break its poise, then the critical hit
-	_place(2.0, 0.0)
-	for i in 3:
-		p.stamina = p.max_stamina
-		p.request(&"heavy")
-		await _f(80)
-	await _f(30)
-	await _shot("06_poise_broken")
 	p.request(&"attack")
-	await _f(int(0.45 * 60))
-	await _shot("07_critical")
-	await _f(140)
-
-	_place(5.0, -1.0)
-	p.health = 50.0
-	p.request(&"drink")
-	await _f(40)
-	await _shot("08_drink")
+	await _f(30)
+	await _shot("12_rally_regained")
+	await _f(60)
 	get_tree().quit()
 
 
@@ -80,9 +58,17 @@ func _place(dist: float, side: float) -> void:
 	g._enter(Golem.State.RECOVER)
 	g._recover_for = 999.0
 	g.rotation.y = PI
+	g.health = g.max_health
+	p.health = p.max_health
+	p.rally = 0.0
+	p.rally_changed.emit(0.0)
+	p.health_changed.emit(p.health, p.max_health)
+	p.stamina = p.max_stamina
+	p._enter(Player.State.MOVE)
 	var right := Vector3(-g._forward().z, 0, g._forward().x)
 	p.global_position = g.global_position + g._forward() * dist + right * side
 	p.model.rotation.y = atan2(g._forward().x, g._forward().z)
+	p.camera_rig.yaw.rotation.y = p.model.rotation.y + 0.5
 	p.reset_physics_interpolation()
 
 

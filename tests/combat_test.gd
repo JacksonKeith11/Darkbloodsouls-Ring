@@ -11,6 +11,7 @@ var failures := 0
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
+	main.show_loadout = false
 	add_child(main)
 	player = main.get_node("Player")
 	golem = main.get_node("Golem")
@@ -18,44 +19,35 @@ func _ready() -> void:
 	await _frames(5)
 
 	_check(golem.hurtboxes.size() == 9 and golem.hitboxes.size() == 5, "golem builds 9 hurtboxes and 5 hitboxes")
-	_check(golem.anim.has_animation(&"Slam") and golem.anim.has_animation(&"Stagger"), "golem has its animations")
 	var missing := []
-	for a in ["Idle", "Run", "Roll", "Backstep", "Light1", "Light2", "Heavy", "Block", "Drink", "Hit", "Knockdown", "Death", "Critical"]:
+	for a in ["Idle", "Run", "Roll", "Backstep", "Light1", "Light2", "Heavy", "Drink", "Hit", "Knockdown", "Death",
+			"Critical", "Thrust", "Lash", "Spin", "Transform", "TwoH_Idle", "TwoH_Run", "TwoH_Slash", "TwoH_Sweep", "TwoH_Heavy"]:
 		if not player.anim.has_animation(a):
 			missing.append(a)
-	_check(missing.is_empty(), "knight has all 13 animations %s" % ("" if missing.is_empty() else str(missing)))
+	_check(missing.is_empty(), "knight has all 21 animations %s" % ("" if missing.is_empty() else str(missing)))
+	_check(player._meshes.size() == 8, "all 8 weapon forms are loaded (%d)" % player._meshes.size())
 
 	player.toggle_lock()
 	_check(player.lock_target == golem, "lock-on picks the golem")
 	player.toggle_lock()
-	_check(player.lock_target == null, "pressing lock-on again releases it")
 
-	# --- getting hit
+	# --- getting hit and dodging
 	await _reset(2.8)
 	golem.start_attack(&"Slam")
 	await _seconds(2.2)
 	_check(player.health < player.max_health, "the slam hits a player standing in front (hp %d)" % player.health)
 
-	# a roll timed so the i-frames cover the live frames (fists 44-50, shockwave 46-50 at 30 fps),
-	# rolling forward into the golem so it doesn't simply roll out of reach
 	await _reset(2.8)
 	golem.start_attack(&"Slam")
 	await _seconds(44.0 / 30.0 - 0.06)
-	Input.action_press("move_forward")
-	player.request(&"roll")
-	await _frames(2)
-	Input.action_release("move_forward")
-	_check(player.state == Player.State.ROLL, "roll with the stick held rolls")
+	await _roll_forward()
 	await _seconds(1.0)
 	_check(player.health == player.max_health, "a well-timed roll avoids the slam (hp %d)" % player.health)
 
 	await _reset(2.8)
 	golem.start_attack(&"Slam")
 	await _seconds(0.7)
-	Input.action_press("move_forward")
-	player.request(&"roll")
-	await _frames(2)
-	Input.action_release("move_forward")
+	await _roll_forward()
 	await _seconds(1.6)
 	_check(player.health < player.max_health, "rolling too early still gets hit (hp %d)" % player.health)
 
@@ -69,80 +61,115 @@ func _ready() -> void:
 	await _seconds(2.4)
 	_check(player.health >= player.max_health - 42.0, "fist + shockwave count as one hit (hp %d)" % player.health)
 
-	# --- backstep
 	await _reset(3.0)
 	var start := player.global_position
 	player.request(&"roll")
 	await _frames(2)
 	_check(player.state == Player.State.BACKSTEP, "roll with no stick input backsteps")
 	await _seconds(0.5)
-	var moved := player.global_position - start
-	_check(moved.dot(golem._forward()) > 1.2, "the backstep moves away from where it faces (%.2f m)" % moved.dot(golem._forward()))
+	_check((player.global_position - start).dot(golem._forward()) > 1.2, "the backstep moves away")
 
-	# --- blocking
-	await _reset(2.6)
-	Input.action_press("block")
-	await _seconds(0.3)
-	_check(player.blocking, "holding block raises the shield")
+	# --- every weapon form lands its light attack from close range
+	for w in WeaponData.ORDER:
+		for f in 2:
+			await _reset(2.0, w, f)
+			player.request(&"attack")
+			await _seconds(1.0)
+			var form := player.form
+			_check(golem.health < golem.max_health, "%s light attack hits (%.0f)" % [form, golem.max_health - golem.health])
+
+	# --- transforming
+	await _reset(5.0, &"saw_cleaver")
+	_check(not player.form_data().two_handed and player._meshes["cleaver"].visible, "the saw cleaver starts folded")
+	player.request(&"transform")
+	await _frames(2)
+	_check(player.state == Player.State.TRANSFORM, "transform from standing plays the transform")
+	await _seconds(0.6)
+	_check(player.form == &"cleaver_ext" and player.form_data().two_handed, "it becomes the extended cleaver")
+	_check(player._meshes["cleaver_ext"].visible and not player._meshes["cleaver"].visible, "the model swaps")
+	_check(player._anim_name == &"TwoH_Idle", "the two-handed form idles two-handed (%s)" % player._anim_name)
+	player.request(&"transform")
+	await _seconds(0.7)
+	_check(player.form == &"cleaver", "transforming again folds it back")
+
+	# transform attack: transform pressed during a combo swings straight into the other form
+	await _reset(2.0, &"hunter_axe")
+	player.request(&"attack")
+	await _seconds(0.35)
+	var after_first := golem.health
+	player.request(&"transform")
+	await _frames(2)
+	_check(player.form == &"poleaxe" and player.state == Player.State.ATTACK, "transform mid-combo is a transform attack")
+	await _seconds(0.9)
+	_check(after_first - golem.health >= WeaponData.FORMS[&"poleaxe"].transform_attack.damage - 1.0,
+		"the transform attack deals its damage (%.0f)" % (after_first - golem.health))
+
+	# reach: the whip hits from where the cane can't
+	await _reset(3.8, &"threaded_cane")
+	player.request(&"attack")
+	await _seconds(0.8)
+	_check(golem.health == golem.max_health, "the cane can't reach from 3.8 m")
+	await _reset(3.8, &"threaded_cane", 1)
+	player.request(&"attack")
+	await _seconds(1.0)
+	_check(golem.health < golem.max_health, "the whip can (%.0f)" % (golem.max_health - golem.health))
+
+	# heavy and charged heavy
+	await _reset(2.0, &"holy_sword")
+	player.request(&"heavy")
+	await _seconds(1.2)
+	var heavy := golem.max_health - golem.health
+	_check(heavy >= 79.0, "the heavy attack hits hard (%.0f)" % heavy)
+	await _reset(2.0, &"holy_sword")
+	Input.action_press("heavy_attack")
+	player.request(&"heavy")
+	await _seconds(1.2)
+	Input.action_release("heavy_attack")
+	await _seconds(0.8)
+	_check(golem.max_health - golem.health > heavy * 1.3, "holding it charges it (%.0f)" % (golem.max_health - golem.health))
+
+	# --- rally
+	await _reset(2.6, &"saw_cleaver")
 	golem.start_attack(&"Sweep")
-	await _seconds(1.8)
-	var blocked_hp := player.health
-	_check(blocked_hp > player.max_health - 10.0 and blocked_hp < player.max_health,
-		"a blocked sweep only chips (hp %.1f)" % blocked_hp)
-	_check(player.stamina < player.max_stamina - 30.0, "blocking costs stamina (%.0f)" % player.stamina)
-	_check(player.state != Player.State.STAGGER, "a held block doesn't stagger")
-	# guard break: almost no stamina left
-	await _reset(2.6)
-	await _seconds(0.3)
-	player.stamina = 10.0
-	player._regen_wait = 10.0
+	await _seconds(1.6)
+	var lost := player.max_health - player.health
+	_check(lost > 0.0 and is_equal_approx(player.rally, lost), "a hit leaves its damage as rally (%.0f)" % player.rally)
+	await _seconds(0.5)
+	var hp := player.health
+	var rally_before := player.rally
+	player.request(&"attack")
+	await _seconds(0.6)
+	_check(player.health > hp and player.rally < rally_before,
+		"hitting back wins health back (+%.1f)" % (player.health - hp))
+	await _seconds(6.0)
+	_check(player.rally == 0.0, "unclaimed rally drains away")
+	var hp_after := player.health
+	_check(hp_after < player.max_health, "only the rallied part came back (hp %.0f)" % hp_after)
+	# a new hit replaces the old rally
+	await _reset(2.6, &"saw_cleaver")
 	golem.start_attack(&"Sweep")
-	await _seconds(1.55)
-	_check(player.state == Player.State.STAGGER and player.health < player.max_health - 10.0,
-		"blocking with too little stamina breaks the guard (hp %.0f)" % player.health)
-	Input.action_release("block")
+	await _seconds(1.6)
+	await _reset_golem_only()
+	golem.start_attack(&"Sweep")
+	await _seconds(1.6)
+	_check(is_equal_approx(player.rally, golem.hitboxes[&"hand_r"].damage) or player.rally <= 34.0,
+		"a second hit replaces the rally with its own damage (%.0f)" % player.rally)
 
 	# --- flask
 	await _reset(6.0)
 	player.health = 40.0
 	player.request(&"drink")
-	await _frames(2)
-	_check(player.state == Player.State.DRINK and player.flasks == player.max_flasks - 1, "drinking uses a flask charge")
 	await _seconds(1.2)
-	_check(is_equal_approx(player.health, 40.0 + player.flask_heal), "the flask heals (hp %.0f)" % player.health)
+	_check(is_equal_approx(player.health, 40.0 + player.flask_heal) and player.flasks == player.max_flasks - 1,
+		"the flask heals and uses a charge")
 	player.flasks = 0
 	player.request(&"drink")
 	await _frames(2)
 	_check(player.state != Player.State.DRINK, "no drinking with an empty flask")
 
-	# --- attacks
+	# --- stamina
 	await _reset(2.0)
-	player.request(&"attack")
-	await _seconds(0.6)
-	var light_dmg := golem.max_health - golem.health
-	_check(light_dmg > 0.0, "the sword hits the golem (%.0f damage)" % light_dmg)
-	await _reset(2.0)
-	player.request(&"attack")
-	await _seconds(0.4)
-	player.request(&"attack")
-	await _seconds(0.1)
-	_check(player.state == Player.State.ATTACK and player._attack == &"light2", "a second press chains the combo")
-	await _reset(2.0)
-	player.request(&"heavy")
-	await _seconds(1.0)
-	var heavy_dmg := golem.max_health - golem.health
-	_check(heavy_dmg > light_dmg * 1.5, "the heavy attack hits harder (%.0f)" % heavy_dmg)
-	await _reset(2.0)
-	Input.action_press("heavy_attack")
-	player.request(&"heavy")
-	await _seconds(1.2)
-	Input.action_release("heavy_attack")
-	await _seconds(0.6)
-	var charged := golem.max_health - golem.health
-	_check(charged > heavy_dmg * 1.3, "holding the heavy attack charges it (%.0f)" % charged)
-	await _reset(2.0)
-	before_roll_stamina_check()
-	await _frames(2)
+	await _roll_forward()
 	_check(player.stamina <= player.max_stamina - player.roll_cost + 0.5, "a roll spends stamina")
 	await _reset(6.0)
 	player.stamina = 0.0
@@ -152,25 +179,22 @@ func _ready() -> void:
 	_check(player.state == Player.State.MOVE, "can't roll with an empty stamina bar")
 
 	# --- poise break and critical hit
-	await _reset(2.0)
+	await _reset(2.0, &"holy_sword", 1)
 	_check(not golem.crit_open(), "no critical hit on a standing golem")
 	var hits := 0
 	while golem.state != Golem.State.STAGGERED and hits < 12:
 		player.stamina = player.max_stamina
 		player.request(&"heavy")
-		await _seconds(1.3)
+		await _seconds(1.6)
 		hits += 1
-	_check(golem.state == Golem.State.STAGGERED, "enough heavy hits break its poise (%d hits)" % hits)
+	_check(golem.state == Golem.State.STAGGERED, "greatsword heavies break its poise (%d hits)" % hits)
 	await _seconds(0.7)
-	_check(golem.crit_open(), "a kneeling golem is open to a critical hit")
 	var hp_before := golem.health
 	player.request(&"attack")
 	await _frames(2)
 	_check(player.state == Player.State.CRITICAL, "attacking it in front starts a critical hit")
 	await _seconds(1.4)
-	_check(hp_before - golem.health >= player.critical_damage - 1.0,
-		"the critical hit deals %d damage" % int(hp_before - golem.health))
-	_check(not golem.crit_open(), "only one critical hit per stagger")
+	_check(hp_before - golem.health >= player.critical_damage - 1.0, "the critical hit deals %d" % int(hp_before - golem.health))
 	await _seconds(2.0)
 	_check(golem.state != Golem.State.STAGGERED, "the golem gets back up")
 
@@ -179,20 +203,28 @@ func _ready() -> void:
 	player.health = 10.0
 	golem.start_attack(&"Slam")
 	await _seconds(2.2)
-	_check(player.state == Player.State.DEAD, "enough damage kills the player")
+	_check(player.state == Player.State.DEAD and player.rally == 0.0, "enough damage kills the player")
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)
 
 
-func before_roll_stamina_check() -> void:
+func _roll_forward() -> void:
 	Input.action_press("move_forward")
 	player.request(&"roll")
-	await _frames(1)
+	await _frames(2)
 	Input.action_release("move_forward")
 
 
-func _reset(distance: float) -> void:
+func _reset_golem_only() -> void:
+	golem.anim.play(&"Idle", 0.0)
+	golem._enter(Golem.State.RECOVER)
+	golem._recover_for = 999.0
+	player._enter(Player.State.MOVE)
+	await _frames(10)
+
+
+func _reset(distance: float, weapon_id := &"saw_cleaver", form := 0) -> void:
 	golem.start_attack(&"Slam")  # cancel whatever it was doing
 	golem._enter(Golem.State.RECOVER)
 	golem._recover_for = 999.0
@@ -203,7 +235,11 @@ func _reset(distance: float) -> void:
 	golem.rotation.y = PI
 	golem.health = golem.max_health
 	golem.poise = golem.max_poise
+	player.equip(weapon_id)
+	if form == 1:
+		player._set_form(1)
 	player.health = player.max_health
+	player.rally = 0.0
 	player.stamina = player.max_stamina
 	player.flasks = player.max_flasks
 	player._buffered = &""

@@ -5,6 +5,8 @@ signal shake_requested(strength: float)
 signal debug_boxes_changed(visible: bool)
 
 var debug_boxes := false
+## The weapon picked on the loadout screen (index into WeaponData.ORDER); survives retries.
+var weapon_index := 0
 var _hitstop_token := 0
 
 

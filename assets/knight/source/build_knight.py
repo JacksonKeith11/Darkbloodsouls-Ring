@@ -3,9 +3,11 @@
 blender -b -P build_knight.py -- OUT_DIR
 
 Same approach as the golem: low-poly armour pieces, each rigidly bound to one bone.
-Faces -Y (Blender front), Z up, left = +X. Extra bones: "sword" (child of hand.R, along
-the blade), "shield" (child of forearm.L) and "flask" (child of hand.L, scaled to
-nothing except while drinking).
+Faces -Y (Blender front), Z up, left = +X. Extra bones: "sword" (child of hand.R, the
+weapon grip, pointing along the weapon) and "flask" (child of hand.L, scaled to nothing
+except while drinking). Weapons are separate models (assets/weapons) that the game hangs
+on the "sword" bone; set PREVIEW_WEAPON=<form> to put one in the hand of the saved .blend.
+Two-handed poses place the left hand on the haft with a small IK solve ("_ik_left").
 
 Animation timings match the defaults in scripts/player.gd (30 fps).
 """
@@ -29,7 +31,6 @@ BONES = {
     "chest": ((0, 0, 1.35),    (0, 0, 1.6),      "spine"),
     "head":  ((0, 0, 1.6),     (0, 0, 1.9),      "chest"),
     "sword": (tuple(GRIP), tuple(GRIP + SWORD_DIR * 0.95), "hand.R"),
-    "shield": ((0.34, -0.02, 1.08), (0.34, -0.02, 1.33), "forearm.L"),
     "flask": ((0.27, -0.1, 0.9), (0.27, -0.1, 1.0), "hand.L"),
 }
 SIDE = {
@@ -51,7 +52,7 @@ arm = bpy.data.objects.new("KnightRig", arm_data)
 scene.collection.objects.link(arm)
 bpy.context.view_layer.objects.active = arm
 bpy.ops.object.mode_set(mode="EDIT")
-order = ["root", "hips", "spine", "chest", "head"] + [k for k in BONES if "." in k] + ["sword", "shield", "flask"]
+order = ["root", "hips", "spine", "chest", "head"] + [k for k in BONES if "." in k] + ["sword", "flask"]
 for name in order:
     h, t, p = BONES[name]
     eb = arm_data.edit_bones.new(name)
@@ -189,21 +190,6 @@ for s, sx in (("L", 1), ("R", -1)):
     seg(f"shin.{s}", X((0.11, 0, 0.5)), X((0.11, 0.02, 0.12)), 0.063, STEEL, taper=0.82)
     box(f"foot.{s}", X((0.11, -0.05, 0.045)), (0.1, 0.25, 0.09), STEEL_D)
 
-# sword, along the sword bone
-d = SWORD_DIR
-seg("sword", GRIP - d * 0.1, GRIP + d * 0.06, 0.018, LEATHER, sides=6)
-ball("sword", GRIP - d * 0.12, 0.026, GOLD)
-slab("sword", GRIP + d * 0.065, GRIP + d * 0.085, 0.22, 0.035, GOLD)
-slab("sword", GRIP + d * 0.09, GRIP + d * 0.9, 0.055, 0.012, BLADE)
-seg("sword", GRIP + d * 0.9, GRIP + d * 0.96, 0.027, BLADE, sides=4, taper=0.05)
-
-# heater shield on the outside of the left forearm, facing +X
-box("shield", (0.34, -0.02, 1.13), (0.04, 0.42, 0.42), CLOTH, taper=1.0, taper_bottom=1.0)
-box("shield", (0.34, -0.02, 0.86), (0.04, 0.42, 0.14), CLOTH, taper=1.0, taper_bottom=0.15)
-box("shield", (0.362, -0.02, 1.07), (0.012, 0.06, 0.4), GOLD)
-box("shield", (0.362, -0.02, 1.16), (0.012, 0.3, 0.06), GOLD)
-box("shield", (0.318, -0.02, 1.06), (0.01, 0.44, 0.58), WOOD, taper=1.0, taper_bottom=0.6)
-
 # flask (hidden by bone scale except while drinking)
 ball("flask", (0.27, -0.1, 0.93), 0.045, FLASK, mat=GLOWM)
 seg("flask", (0.27, -0.1, 0.965), (0.27, -0.1, 1.01), 0.016, FLASK, sides=6, mat=GLOWM)
@@ -271,7 +257,7 @@ def apply_pose(pose, frame, interp=None, easing=None):
             pb.scale = (s, s, s)
             pb.keyframe_insert("scale", frame=frame)
     # "world_rot": the bone's final orientation, as a rotation of its rest orientation in
-    # armature axes, whatever its parents are doing (used to square the shield up when blocking)
+    # armature axes, whatever its parents are doing (handy for squaring a held object up)
     if aimed:
         bpy.context.view_layer.update()
         for pb in aimed:
@@ -281,6 +267,8 @@ def apply_pose(pose, frame, interp=None, easing=None):
             target = Euler(r, "XYZ").to_matrix() @ B_rest.to_3x3()
             pb.rotation_quaternion = (M.to_3x3().inverted() @ target).to_quaternion()
             pb.keyframe_insert("rotation_quaternion", frame=frame)
+    if "_ik_left" in pose:
+        solve_left_hand(pose["_ik_left"], frame)
     if interp:
         for fc in arm.animation_data.action.fcurves:
             for kp in fc.keyframe_points:
@@ -288,6 +276,37 @@ def apply_pose(pose, frame, interp=None, easing=None):
                     kp.interpolation = interp
                     if easing:
                         kp.easing = easing
+
+def aim_bone(pb, direction, frame):
+    """Point a bone along `direction` (armature space), whatever its parents are doing."""
+    B_rest = pb.bone.matrix_local
+    rest_dir = (B_rest.to_3x3() @ Vector((0, 1, 0))).normalized()
+    target = rest_dir.rotation_difference(direction.normalized()).to_matrix() @ B_rest.to_3x3()
+    M = pb.parent.matrix @ pb.parent.bone.matrix_local.inverted() @ B_rest
+    pb.rotation_quaternion = (M.to_3x3().inverted() @ target).to_quaternion()
+    pb.keyframe_insert("rotation_quaternion", frame=frame)
+
+def solve_left_hand(offset, frame):
+    """Two-bone IK: put the left hand on the weapon, `offset` metres along the grip
+    (negative = toward the pommel), elbow out and down."""
+    bpy.context.view_layer.update()
+    pbs = arm.pose.bones
+    grip = pbs["sword"]
+    target = grip.head + (grip.tail - grip.head).normalized() * offset
+    up, fo = pbs["upper_arm.L"], pbs["forearm.L"]
+    a = (up.bone.tail_local - up.bone.head_local).length
+    b = (fo.bone.tail_local - fo.bone.head_local).length + 0.04
+    S = up.head.copy()
+    to = target - S
+    d = max(min(to.length, a + b - 1e-3), abs(a - b) + 1e-3)
+    u = to.normalized()
+    pole = Vector((1.0, 0.3, -1.0))
+    v = (pole - u * pole.dot(u)).normalized()
+    cos_a = max(-1.0, min(1.0, (a * a + d * d - b * b) / (2 * a * d)))
+    E = S + a * (cos_a * u + math.sqrt(1 - cos_a * cos_a) * v)
+    aim_bone(up, E - S, frame)
+    bpy.context.view_layer.update()
+    aim_bone(fo, S + u * d - E, frame)
 
 def make_action(name, keys):
     arm.animation_data_create()
@@ -298,7 +317,7 @@ def make_action(name, keys):
         apply_pose(k[1], k[0], k[2] if len(k) > 2 else None, k[3] if len(k) > 3 else None)
     return act
 
-# ready stance: left foot forward, sword raised in front, shield forward
+# ready stance: left foot forward, weapon raised in front, left hand loose
 BASE = {
     "hips": {"loc": (0, 0, -0.03)},
     "spine": {"rot": (4, 0, 0)},
@@ -307,7 +326,7 @@ BASE = {
     "thigh.L": {"rot": (-12, -3, 0)}, "shin.L": {"rot": (16, 0, 0)}, "foot.L": {"rot": (-4, 0, 0)},
     "thigh.R": {"rot": (8, 3, 0)}, "shin.R": {"rot": (10, 0, 0)}, "foot.R": {"rot": (-18, 0, 0)},
     "upper_arm.R": {"rot": (-12, 8, 0)}, "forearm.R": {"rot": (-40, 0, 0)},
-    "upper_arm.L": {"rot": (-18, -10, 0)}, "forearm.L": {"rot": (-45, 0, 0)},
+    "upper_arm.L": {"rot": (-10, -14, 0)}, "forearm.L": {"rot": (-30, 0, 0)},
 }
 def with_(pose, **bones):
     out = dict(pose)
@@ -317,7 +336,7 @@ def with_(pose, **bones):
 
 # --- idle
 idle2 = with_(BASE, hips={"loc": (0, 0, -0.045)}, chest={"rot": (5, 0, 0)},
-              upper_arm_R={"rot": (-14, 9, 0)}, upper_arm_L={"rot": (-20, -11, 0)})
+              upper_arm_R={"rot": (-14, 9, 0)}, upper_arm_L={"rot": (-12, -15, 0)})
 make_action("Idle", [(0, BASE), (30, idle2), (60, BASE)])
 
 # --- run: 20-frame cycle
@@ -344,7 +363,7 @@ def run_pass():  # left foot under, right swinging through
         "upper_arm.L": {"rot": (-8, -10, 0)}, "forearm.L": {"rot": (-45, 0, 0)},
     }
 rc, rp = run_contact(), run_pass()
-# the sword arm stays on the right and the shield on the left, so flip only legs and torso
+# the weapon stays in the right hand, so flip only legs and torso
 def flip_legs(p):
     f = flip(p)
     for k in ("upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R"):
@@ -419,15 +438,6 @@ hv_down = merge(BASE, {"hips": {"loc": (0, -0.08, -0.26)}, "spine": {"rot": (20,
                        "upper_arm.L": {"rot": (-20, -30, 0)}, "forearm.L": {"rot": (-30, 0, 0)}})
 make_action("Heavy", [(0, BASE), (14, hv_up), (18, hv_down, "LINEAR"), (24, hv_down), (35, BASE)])
 
-# --- block: raise the shield in front (6 frames, then held)
-block = merge(BASE, {"hips": {"loc": (0, 0, -0.08)}, "spine": {"rot": (6, 0, 6)}, "chest": {"rot": (6, 0, 12)},
-                     "head": {"rot": (-2, 0, -14)},
-                     "thigh.L": {"rot": (-22, -3, 0)}, "shin.L": {"rot": (32, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},
-                     "upper_arm.L": {"rot": (-60, 0, -45)}, "forearm.L": {"rot": (-60, 0, 0)},
-                     "shield": {"world_rot": (-8, 0, -90)},
-                     "upper_arm.R": {"rot": (-5, 12, 0)}, "forearm.R": {"rot": (-35, 0, 0)}})
-make_action("Block", [(0, BASE), (6, block)])
-
 # --- drink from the flask (33 frames, heal lands at f16)
 d_up = merge(BASE, {"upper_arm.L": {"rot": (-55, -10, -30)}, "forearm.L": {"rot": (-115, 0, 0)}, "hand.L": {"rot": (-20, 0, 0)},
                     "flask": {"scale": 1.0}})
@@ -479,6 +489,82 @@ cr_stab = merge(BASE, lunge_legs, {"spine": {"rot": (8, 0, 8)}, "chest": {"rot":
                                    "upper_arm.L": {"rot": (10, -25, 0)}, "forearm.L": {"rot": (-40, 0, 0)}})
 make_action("Critical", [(0, BASE), (8, cr_draw), (13, cr_stab, "LINEAR"), (24, cr_stab), (30, cr_draw), (39, BASE)])
 
+# ================================================================ trick weapons
+# two-handed ready stance: weapon across the body, left hand low on the haft
+TWO = merge(BASE, {
+    "spine": {"rot": (4, 0, -14)}, "chest": {"rot": (4, 0, -16)}, "head": {"rot": (-6, 0, 28)},
+    "upper_arm.R": {"rot": (-30, 18, 0)}, "forearm.R": {"rot": (-60, 0, 0)}, "hand.R": {"rot": (15, 0, 0)},
+    "_ik_left": -0.14,
+})
+make_action("TwoH_Idle", [(0, TWO), (30, merge(TWO, {"hips": {"loc": (0, 0, -0.045)}, "chest": {"rot": (6, 0, -16)}})),
+                          (60, TWO)])
+
+def two_run(p):
+    q = {k: v for k, v in p.items() if not k.startswith(("upper_arm", "forearm"))}
+    q.update({k: TWO[k] for k in ("upper_arm.R", "forearm.R", "hand.R")})
+    q["chest"] = {"rot": (6, 0, -16)}
+    q["head"] = {"rot": (-10, 0, 24)}
+    q["_ik_left"] = -0.14
+    return q
+make_action("TwoH_Run", [(0, two_run(rc)), (5, two_run(rp)), (10, two_run(flip_legs(rc))),
+                         (15, two_run(flip_legs(rp))), (20, two_run(rc))])
+
+# diagonal slash, upper right to lower left (windup f8, live to f12, ends f26)
+ts_up = merge(TWO, {"spine": {"rot": (-4, 0, -20)}, "chest": {"rot": (-10, 0, -35)}, "head": {"rot": (-6, 0, 40)},
+                    "upper_arm.R": {"rot": (-150, 30, 0)}, "forearm.R": {"rot": (-45, 0, 0)}, "hand.R": {"rot": (-10, 0, 0)}})
+ts_dn = merge(TWO, lunge_legs, {"spine": {"rot": (12, 0, 14)}, "chest": {"rot": (24, 0, 30)}, "head": {"rot": (-25, 0, -20)},
+                                "upper_arm.R": {"rot": (-55, -15, 0)}, "forearm.R": {"rot": (-10, 0, 0)}, "hand.R": {"rot": (35, 0, 0)}})
+make_action("TwoH_Slash", [(0, TWO), (8, ts_up), (12, ts_dn, "LINEAR"), (26, TWO)])
+
+# wide horizontal sweep (windup f8, live to f12, ends f26)
+tw_wind = merge(TWO, {"hips": {"loc": (0, 0, -0.06), "rot": (0, 0, -15)}, "spine": {"rot": (4, 0, -22)},
+                      "chest": {"rot": (4, 0, -55)}, "head": {"rot": (-6, 0, 60)},
+                      "upper_arm.R": {"rot": (-70, 70, 0)}, "forearm.R": {"rot": (-25, 0, 0)}, "hand.R": {"rot": (40, 0, 0)}})
+tw_hit = merge(TWO, lunge_legs, {"hips": {"loc": (0, -0.05, -0.1), "rot": (0, 0, 15)}, "spine": {"rot": (6, 0, 22)},
+                                 "chest": {"rot": (6, 0, 55)}, "head": {"rot": (-6, 0, -55)},
+                                 "upper_arm.R": {"rot": (-80, 25, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (55, 0, 0)}})
+make_action("TwoH_Sweep", [(0, TWO), (8, tw_wind), (12, tw_hit, "LINEAR"), (26, TWO)])
+
+# two-handed overhead smash (windup f16 = charge hold, live to f21, ends f40)
+th_up = merge(TWO, {"hips": {"loc": (0, 0.03, 0)}, "spine": {"rot": (-10, 0, -6)}, "chest": {"rot": (-22, 0, -8)},
+                    "head": {"rot": (-10, 0, 10)},
+                    "upper_arm.R": {"rot": (-170, 10, 0)}, "forearm.R": {"rot": (-20, 0, 0)}, "hand.R": {"rot": (45, 0, 0)}})
+th_dn = merge(TWO, {"hips": {"loc": (0, -0.08, -0.28)}, "spine": {"rot": (22, 0, 2)}, "chest": {"rot": (40, 0, 4)},
+                    "head": {"rot": (-42, 0, -2)},
+                    "thigh.L": {"rot": (-58, -4, 0)}, "shin.L": {"rot": (72, 0, 0)}, "foot.L": {"rot": (-14, 0, 0)},
+                    "thigh.R": {"rot": (30, 4, 0)}, "shin.R": {"rot": (22, 0, 0)}, "foot.R": {"rot": (-52, 0, 0)},
+                    "upper_arm.R": {"rot": (-108, 5, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (70, 0, 0)}})
+make_action("TwoH_Heavy", [(0, TWO), (16, th_up), (21, th_dn, "LINEAR"), (27, th_dn), (40, TWO)])
+
+# full spin with the weapon held out (windup f6, live f8-f20, ends f30)
+spin_arms = {"spine": {"rot": (6, 0, 0)}, "chest": {"rot": (6, 0, -20)}, "head": {"rot": (-6, 0, 20)},
+             "upper_arm.R": {"rot": (-80, 65, 0)}, "forearm.R": {"rot": (-10, 0, 0)}, "hand.R": {"rot": (55, 0, 0)}}
+def spin_at(angle, drop=0.12):
+    return merge(TWO, spin_arms, {"hips": {"loc": (0, 0, -drop), "rot": (0, 0, angle)}})
+make_action("Spin", [(0, TWO), (6, spin_at(-35)), (9, spin_at(55)), (12, spin_at(145)), (15, spin_at(235)),
+                     (18, spin_at(325)), (21, spin_at(395)), (30, merge(TWO, {"hips": {"loc": (0, 0, -0.03), "rot": (0, 0, 360)}}))])
+
+# whip lash: a wide, high one-handed arc (windup f7, live to f13, ends f26)
+la_wind = merge(BASE, {"hips": {"rot": (0, 0, -12)}, "spine": {"rot": (2, 0, -15)}, "chest": {"rot": (-6, 0, -45)},
+                       "head": {"rot": (-6, 0, 45)},
+                       "upper_arm.R": {"rot": (-110, 75, 0)}, "forearm.R": {"rot": (-30, 0, 0)}, "hand.R": {"rot": (40, 0, 0)},
+                       "upper_arm.L": {"rot": (-30, -30, 0)}, "forearm.L": {"rot": (-40, 0, 0)}})
+la_hit = merge(BASE, lunge_legs, {"hips": {"loc": (0, -0.05, -0.1), "rot": (0, 0, 12)}, "spine": {"rot": (6, 0, 15)},
+                                  "chest": {"rot": (8, 0, 50)}, "head": {"rot": (-6, 0, -45)},
+                                  "upper_arm.R": {"rot": (-95, 20, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (60, 0, 0)},
+                                  "upper_arm.L": {"rot": (10, -40, 0)}, "forearm.L": {"rot": (-30, 0, 0)}})
+make_action("Lash", [(0, BASE), (7, la_wind), (13, la_hit, "LINEAR"), (26, BASE)])
+
+# one-handed thrust (windup f7, live to f11, ends f22)
+make_action("Thrust", [(0, BASE), (7, cr_draw), (11, cr_stab, "LINEAR"), (22, BASE)])
+
+# transform flourish (15 frames; the weapon changes at f8)
+tf1 = merge(BASE, {"chest": {"rot": (0, 0, -15)}, "head": {"rot": (-10, 0, 15)},
+                   "upper_arm.R": {"rot": (-55, 25, 0)}, "forearm.R": {"rot": (-95, 0, 0)}, "hand.R": {"rot": (-55, 0, 0)}})
+tf2 = merge(BASE, {"chest": {"rot": (4, 0, -5)},
+                   "upper_arm.R": {"rot": (-40, 15, 0)}, "forearm.R": {"rot": (-70, 0, 0)}, "hand.R": {"rot": (50, 0, 0)}})
+make_action("Transform", [(0, BASE), (6, tf1), (9, tf2, "BACK", "EASE_OUT"), (15, BASE)])
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export
@@ -488,6 +574,17 @@ knight.select_set(True)
 bpy.ops.export_scene.gltf(
     filepath=os.path.join(OUT, "knight.glb"), export_format="GLB",
     use_selection=True, export_animation_mode="ACTIONS", export_apply=False, export_yup=True)
+# a weapon in the hand of the saved .blend, for previews (not exported)
+if os.environ.get("PREVIEW_WEAPON"):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "weapons", "source"))
+    import build_weapons
+    wob = build_weapons.build(os.environ["PREVIEW_WEAPON"], scene.collection)
+    wob.parent = arm
+    wob.parent_type = "BONE"
+    wob.parent_bone = "sword"
+    grip = arm_data.bones["sword"]
+    wob.location = (0, -(grip.tail_local - grip.head_local).length, 0)  # bone parenting starts at the tail
+    wob.rotation_euler = (math.radians(-90), 0, 0)  # weapon +Z runs along the bone
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "knight.blend"))
 print("BONES", len(arm_data.bones), "VERTS", len(knight.data.vertices),
       "TRIS", sum(len(p.vertices) - 2 for p in knight.data.polygons))
