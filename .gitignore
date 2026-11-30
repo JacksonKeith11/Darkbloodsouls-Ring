@@ -1,0 +1,5 @@
+# Godot cache and editor state
+.godot/
+*.tmp
+# Blender backups
+*.blend1

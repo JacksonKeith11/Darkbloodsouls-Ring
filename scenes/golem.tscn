@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/golem.gd" id="1_golem"]
+[ext_resource type="PackedScene" path="res://assets/golem/golem.glb" id="2_model"]
+
+[sub_resource type="CapsuleShape3D" id="BodyShape"]
+radius = 1.15
+height = 3.4
+
+[node name="Golem" type="CharacterBody3D" groups=["enemy", "lock_target"]]
+collision_layer = 4
+collision_mask = 3
+script = ExtResource("1_golem")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0)
+shape = SubResource("BodyShape")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)

@@ -1,0 +1,76 @@
+extends Node
+## Registers every input action in code, keyboard/mouse and gamepad side by side.
+## Gamepad buttons use Godot's Xbox-style names (B = right face button, RB = right bumper).
+
+const DEADZONE := 0.2
+
+
+func _ready() -> void:
+	# movement: WASD / arrows, left stick
+	_keys("move_forward", [KEY_W, KEY_UP])
+	_keys("move_back", [KEY_S, KEY_DOWN])
+	_keys("move_left", [KEY_A, KEY_LEFT])
+	_keys("move_right", [KEY_D, KEY_RIGHT])
+	_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
+	_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
+	_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
+	# camera: mouse (handled in CameraRig), right stick
+	_axis("cam_left", JOY_AXIS_RIGHT_X, -1.0)
+	_axis("cam_right", JOY_AXIS_RIGHT_X, 1.0)
+	_axis("cam_up", JOY_AXIS_RIGHT_Y, -1.0)
+	_axis("cam_down", JOY_AXIS_RIGHT_Y, 1.0)
+	# roll (tap) / sprint (hold): Space, B
+	_keys("roll", [KEY_SPACE])
+	_button("roll", JOY_BUTTON_B)
+	# light attack: left mouse, RB
+	_mouse("attack", MOUSE_BUTTON_LEFT)
+	_button("attack", JOY_BUTTON_RIGHT_SHOULDER)
+	# lock on: middle mouse or Q, right stick click
+	_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
+	_keys("lock_on", [KEY_Q])
+	_button("lock_on", JOY_BUTTON_RIGHT_STICK)
+	# switch lock target: mouse wheel, right stick flick is read from cam_left/right
+	# debug: show hit/hurtboxes
+	_keys("debug_boxes", [KEY_F1])
+	_button("debug_boxes", JOY_BUTTON_BACK)
+	# free the mouse
+	_keys("release_mouse", [KEY_ESCAPE])
+	_button("release_mouse", JOY_BUTTON_START)
+
+
+func _ensure(action: StringName) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, DEADZONE)
+
+
+func _keys(action: StringName, keys: Array) -> void:
+	_ensure(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+
+
+func _mouse(action: StringName, button: MouseButton) -> void:
+	_ensure(action)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	InputMap.action_add_event(action, ev)
+
+
+func _button(action: StringName, button: JoyButton) -> void:
+	_ensure(action)
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	ev.device = -1
+	InputMap.action_add_event(action, ev)
+
+
+func _axis(action: StringName, axis: JoyAxis, dir: float) -> void:
+	_ensure(action)
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = dir
+	ev.device = -1
+	InputMap.action_add_event(action, ev)

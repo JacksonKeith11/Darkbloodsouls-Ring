@@ -1,0 +1,109 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/golem.tscn" id="3_golem"]
+[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="4_cam"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="5_hud"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+sky_top_color = Color(0.1, 0.13, 0.2, 1)
+sky_horizon_color = Color(0.42, 0.38, 0.36, 1)
+ground_bottom_color = Color(0.04, 0.04, 0.04, 1)
+ground_horizon_color = Color(0.34, 0.29, 0.26, 1)
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 2
+sky = SubResource("Sky")
+ambient_light_source = 3
+ambient_light_energy = 0.7
+tonemap_mode = 3
+ssao_enabled = true
+glow_enabled = true
+glow_intensity = 0.9
+glow_bloom = 0.08
+fog_enabled = true
+fog_light_color = Color(0.32, 0.32, 0.36, 1)
+fog_density = 0.006
+
+[sub_resource type="Gradient" id="FloorRamp"]
+colors = PackedColorArray(0.16, 0.155, 0.15, 1, 0.34, 0.33, 0.31, 1)
+
+[sub_resource type="FastNoiseLite" id="FloorNoise"]
+frequency = 0.03
+
+[sub_resource type="NoiseTexture2D" id="FloorTex"]
+seamless = true
+color_ramp = SubResource("FloorRamp")
+noise = SubResource("FloorNoise")
+
+[sub_resource type="StandardMaterial3D" id="FloorMat"]
+albedo_texture = SubResource("FloorTex")
+roughness = 0.95
+uv1_scale = Vector3(6, 6, 6)
+
+[sub_resource type="CylinderMesh" id="FloorMesh"]
+material = SubResource("FloorMat")
+top_radius = 26.0
+bottom_radius = 26.0
+height = 1.0
+radial_segments = 64
+
+[sub_resource type="BoxShape3D" id="FloorShape"]
+size = Vector3(70, 1, 70)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-48, 35, 0)
+light_color = Color(0.95, 0.88, 0.8, 1)
+light_energy = 1.3
+shadow_enabled = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="Collision" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("FloorShape")
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("FloorMesh")
+
+[node name="Player" parent="." node_paths=PackedStringArray("camera_rig") instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
+camera_rig = NodePath("../CameraRig")
+
+[node name="Golem" parent="." node_paths=PackedStringArray("player") instance=ExtResource("3_golem")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -4)
+player = NodePath("../Player")
+
+[node name="CameraRig" type="Node3D" parent="." node_paths=PackedStringArray("player")]
+script = ExtResource("4_cam")
+player = NodePath("../Player")
+
+[node name="Yaw" type="Node3D" parent="CameraRig"]
+
+[node name="Pitch" type="Node3D" parent="CameraRig/Yaw"]
+
+[node name="Arm" type="SpringArm3D" parent="CameraRig/Yaw/Pitch"]
+collision_mask = 1
+spring_length = 4.4
+margin = 0.2
+
+[node name="Camera" type="Camera3D" parent="CameraRig/Yaw/Pitch/Arm"]
+current = true
+fov = 65.0
+
+[node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("player", "golem", "camera_rig")]
+script = ExtResource("5_hud")
+player = NodePath("../Player")
+golem = NodePath("../Golem")
+camera_rig = NodePath("../CameraRig")

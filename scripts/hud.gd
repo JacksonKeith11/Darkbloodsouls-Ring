@@ -1,0 +1,162 @@
+extends CanvasLayer
+## Health and stamina top-left, the boss bar along the bottom, the lock-on reticle,
+## and the death / victory banners.
+
+signal retry_ready
+
+@export var player: Player
+@export var golem: Golem
+@export var camera_rig: CameraRig
+@export var boss_name := "The Mossbound Colossus"
+
+var hp_bar: StatBar
+var st_bar: StatBar
+var boss_box: Control
+var boss_bar: StatBar
+var boss_label: Label
+var banner: ColorRect
+var banner_label: Label
+var prompt: Label
+var hints: Label
+var reticle: Control
+var _serif: SystemFont
+
+
+func _ready() -> void:
+	_serif = SystemFont.new()
+	_serif.font_names = PackedStringArray(["Cinzel", "Trajan Pro", "Georgia", "Times New Roman", "serif"])
+
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	reticle = Control.new()
+	reticle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	reticle.draw.connect(_draw_reticle)
+	root.add_child(reticle)
+
+	hp_bar = StatBar.new()
+	hp_bar.position = Vector2(36, 32)
+	hp_bar.size = Vector2(player.max_health * 3.4, 14)
+	root.add_child(hp_bar)
+	st_bar = StatBar.new()
+	st_bar.fill = Color(0.24, 0.55, 0.26)
+	st_bar.position = Vector2(36, 52)
+	st_bar.size = Vector2(player.max_stamina * 2.8, 10)
+	root.add_child(st_bar)
+	hp_bar.set_values(player.health, player.max_health)
+	st_bar.set_values(player.stamina, player.max_stamina)
+
+	boss_box = Control.new()
+	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_box.visible = false
+	root.add_child(boss_box)
+	boss_label = _label(boss_name, 24, Color(0.93, 0.89, 0.8), _serif)
+	boss_box.add_child(boss_label)
+	boss_bar = StatBar.new()
+	boss_bar.fill = Color(0.55, 0.08, 0.06)
+	boss_box.add_child(boss_bar)
+	boss_bar.set_values(golem.health, golem.max_health)
+
+	banner = ColorRect.new()
+	banner.color = Color(0, 0, 0, 0.6)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.visible = false
+	root.add_child(banner)
+	banner_label = _label("", 96, Color(0.7, 0.08, 0.06), _serif)
+	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	banner.add_child(banner_label)
+	prompt = _label("Press attack or roll to try again", 20, Color(0.85, 0.82, 0.75))
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.visible = false
+	root.add_child(prompt)
+
+	hints = _label("WASD move  ·  Space roll (hold: sprint)  ·  LMB attack  ·  MMB / Q lock on  ·  F1 hitboxes  ·  Esc free mouse\n"
+		+ "Pad: stick move  ·  B roll (hold: sprint)  ·  RB attack  ·  R3 lock on  ·  Back hitboxes", 14, Color(0.85, 0.82, 0.75, 0.6))
+	root.add_child(hints)
+
+	player.health_changed.connect(hp_bar.set_values)
+	player.stamina_changed.connect(st_bar.set_values)
+	player.died.connect(_on_player_died)
+	golem.health_changed.connect(boss_bar.set_values)
+	golem.awakened.connect(_on_boss_awake)
+	golem.died.connect(_on_boss_died)
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+func _label(text: String, size: int, color: Color, font: Font = null) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	if font:
+		l.add_theme_font_override("font", font)
+	return l
+
+
+func _layout() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var w := minf(960.0, vp.x - 120.0)
+	boss_box.position = Vector2((vp.x - w) * 0.5, vp.y - 110.0)
+	boss_box.size = Vector2(w, 60)
+	boss_label.position = Vector2(0, 0)
+	boss_bar.position = Vector2(0, 38)
+	boss_bar.size = Vector2(w, 12)
+	banner.position = Vector2(0, vp.y * 0.5 - 90.0)
+	banner.size = Vector2(vp.x, 180)
+	banner_label.position = Vector2.ZERO
+	banner_label.size = banner.size
+	prompt.position = Vector2(0, vp.y * 0.5 + 110.0)
+	prompt.size = Vector2(vp.x, 30)
+	hints.position = Vector2(36, vp.y - 160.0) if boss_box.visible else Vector2(36, vp.y - 64.0)
+
+
+func _process(_delta: float) -> void:
+	reticle.queue_redraw()
+
+
+func _draw_reticle() -> void:
+	if player.lock_target == null or camera_rig == null:
+		return
+	var cam := camera_rig.camera
+	var p: Vector3 = player.lock_target.get_lock_point()
+	if cam.is_position_behind(p):
+		return
+	var s := cam.unproject_position(p)
+	reticle.draw_circle(s, 5.0, Color(1, 1, 1, 0.9))
+	reticle.draw_arc(s, 11.0, 0.0, TAU, 32, Color(1.0, 0.85, 0.6, 0.75), 2.0)
+
+
+func _on_boss_awake() -> void:
+	boss_box.visible = true
+	boss_box.modulate.a = 0.0
+	create_tween().tween_property(boss_box, "modulate:a", 1.0, 0.8)
+	_layout()
+
+
+func _on_player_died() -> void:
+	_banner("YOU DIED", Color(0.72, 0.08, 0.06), 1.0)
+
+
+func _on_boss_died() -> void:
+	_banner("GREAT ENEMY FELLED", Color(0.92, 0.78, 0.42), 1.4)
+
+
+func _banner(text: String, color: Color, delay: float) -> void:
+	await get_tree().create_timer(delay).timeout
+	banner_label.text = text
+	banner_label.add_theme_color_override("font_color", color)
+	banner.visible = true
+	banner.modulate.a = 0.0
+	create_tween().tween_property(banner, "modulate:a", 1.0, 1.4)
+	await get_tree().create_timer(2.2).timeout
+	prompt.visible = true
+	retry_ready.emit()
