@@ -25,6 +25,9 @@ signal died
 signal blood_changed(value: float, max_value: float)
 signal bullets_changed(count: int)
 signal buff_changed(skill_name: String, time_left: float)
+## A press that can't be honoured for want of something: &"blood" (skill), &"bullets",
+## &"gun_holstered" (two-handed form), &"flasks". The HUD flashes the matching readout.
+signal refused(reason: StringName)
 
 enum State { MOVE, ROLL, BACKSTEP, QUICKSTEP, ATTACK, SHOOT, TRANSFORM, DRINK, CRITICAL, STAGGER, DEAD }
 
@@ -297,7 +300,7 @@ func _set_form(index: int) -> void:
 	if pistol:
 		pistol.visible = not f.two_handed  # two-handed forms put the gun away
 	whip_rope.visible = form == &"whip"
-	whip_rope._points.clear()  # straighten it next frame
+	whip_rope.straighten()
 	_combo = 0
 	weapon_changed.emit(weapon, form)
 
@@ -307,8 +310,11 @@ func _fit_hitbox(reach: float) -> void:
 	var hb: Array = WeaponData.FORMS[form].hitbox
 	var length: float = hb[1] * reach
 	var start: float = hb[0] - hb[1] * 0.5
-	_hitbox_shape.size = Vector3(hb[2], length, hb[2])
+	var size := Vector3(hb[2], length, hb[2])
 	sword_hitbox.position = Vector3(0, start + length * 0.5, 0)  # the grip bone runs along the weapon
+	if size != _hitbox_shape.size:
+		_hitbox_shape.size = size
+		sword_hitbox.refresh_shape()
 
 
 func skill_data() -> Dictionary:
@@ -321,6 +327,11 @@ func can_shoot() -> bool:
 
 func form_data() -> Dictionary:
 	return WeaponData.FORMS[form]
+
+
+## Two-handed forms have their own idle, run, strafe and quickstep animations.
+func _anim_prefix() -> String:
+	return "TwoH_" if form_data().two_handed else ""
 
 
 func _physics_process(delta: float) -> void:
@@ -417,8 +428,28 @@ func _read_buttons(delta: float) -> void:
 ## Queue an action (roll, attack, heavy, transform, drink); it fires as soon as the
 ## current state allows.
 func request(action: StringName) -> void:
+	var lacking := _lacking(action)
+	if lacking != &"":
+		refused.emit(lacking)
+		return
 	_buffered = action
 	_buffer_left = input_buffer
+
+
+## What's missing for this action to ever start, or &"" if nothing is.
+func _lacking(action: StringName) -> StringName:
+	if weapon == &"":
+		return &""
+	match action:
+		&"skill":
+			return &"blood" if blood < skill_data().blood else &""
+		&"shoot":
+			if form_data().two_handed:
+				return &"gun_holstered"
+			return &"bullets" if bullets <= 0 else &""
+		&"drink":
+			return &"flasks" if flasks <= 0 else &""
+	return &""
 
 
 func _move_input() -> Vector3:
@@ -545,10 +576,17 @@ func _tick_buff(delta: float) -> void:
 		return
 	_buff_left -= delta
 	if _buff_left <= 0.0:
-		_buff = {}
-		_buff_name = ""
-		trail.color = Color(1.0, 0.9, 0.75, 0.28)
-	buff_changed.emit(_buff_name, maxf(_buff_left, 0.0))
+		_end_buff()
+	else:
+		buff_changed.emit(_buff_name, _buff_left)
+
+
+func _end_buff() -> void:
+	_buff = {}
+	_buff_left = 0.0
+	_buff_name = ""
+	trail.color = Color(1.0, 0.9, 0.75, 0.28)
+	buff_changed.emit("", 0.0)
 
 
 func _gain_blood(amount: float) -> void:
@@ -556,10 +594,15 @@ func _gain_blood(amount: float) -> void:
 	blood_changed.emit(blood, max_blood)
 
 
-func _on_hit_landed(hurt: Hurtbox) -> void:
-	var dealt := sword_hitbox.damage * hurt.damage_multiplier
+## Damage just dealt by the weapon or a skill's wave: wins back rally and fills blood.
+func _on_damage_dealt(dealt: float) -> void:
 	_rally_from(dealt, form_data().rally)
 	_gain_blood(dealt * blood_per_damage)
+
+
+func _on_hit_landed(hurt: Hurtbox) -> void:
+	var dealt := sword_hitbox.damage * hurt.damage_multiplier
+	_on_damage_dealt(dealt)
 	Sfx.play(&"hit_stone_heavy" if dealt >= 80.0 else &"hit_stone", hurt)
 	var at := _contact_point(hurt)
 	Fx.burst(get_tree().current_scene, at, &"stone", (global_position - at).normalized() + Vector3.UP)
@@ -614,7 +657,7 @@ func _state_move(delta: float) -> void:
 ## Idle, run, or, while locked on, strafe and walk backwards (the run cycle reversed);
 ## with a footstep on each half of the cycle.
 func _locomotion(hv: Vector3, sprint: bool) -> void:
-	var prefix := "TwoH_" if form_data().two_handed else ""
+	var prefix := _anim_prefix()
 	var speed := hv.length()
 	if speed <= 0.4:
 		_play(StringName(prefix + "Idle"))
@@ -668,10 +711,9 @@ func _start_quickstep(dir: Vector3) -> void:
 	# keep facing the target; pick the animation from the dash direction relative to it
 	var local := model.global_basis.inverse() * _move_dir
 	var which := "B" if local.z > absf(local.x) else ("R" if local.x > 0.0 else "L")
-	var prefix := "TwoH_" if form_data().two_handed else ""
 	_anim_name = &""
 	_enter(State.QUICKSTEP)
-	_play(StringName(prefix + "Quickstep" + which))
+	_play(StringName(_anim_prefix() + "Quickstep" + which))
 	Sfx.play(&"quickstep", self, -2.0)
 	Fx.burst(get_tree().current_scene, global_position + Vector3.UP * 0.6, &"mist")
 
@@ -803,7 +845,7 @@ func _state_attack(delta: float) -> void:
 		trail.color = Color(1.0, 0.55, 0.2, 0.4)
 		Sfx.play(&"buff", self)
 		Fx.burst(get_tree().current_scene, global_position + Vector3.UP * 1.0, &"crit", Vector3.UP)
-	if not _swing_sounded and not charging and t >= windup - 0.05:
+	if not _swing_sounded and not charging and t >= windup - 0.05 and not m.get("no_hit", false):
 		_swing_sounded = true
 		var heavy: bool = m.cost >= 20.0 or form_data().two_handed
 		Sfx.play(&"swing_whip" if form == &"whip" else (&"swing_heavy" if heavy else &"swing_light"), self, -2.0)
@@ -845,14 +887,12 @@ func _fire_wave(p: Dictionary) -> void:
 	wave.collision_mask = 16  # enemy_hurtbox
 	wave.source = self
 	wave.damage = p.damage * _buff.get("damage", 1.0)
-	wave.poise_damage = p.poise
+	wave.poise_damage = p.poise * _buff.get("poise", 1.0)
 	wave.stagger = 0
 	wave.token = Time.get_ticks_usec()
 	wave.setup(_facing(), p.speed, p.range)
 	wave.landed.connect(func(hurt: Hurtbox) -> void:
-		var dealt: float = wave.damage * hurt.damage_multiplier
-		_rally_from(dealt, form_data().rally)
-		_gain_blood(dealt * blood_per_damage)
+		_on_damage_dealt(wave.damage * hurt.damage_multiplier)
 		Sfx.play(&"hit_stone_heavy", hurt)
 		Fx.burst(get_tree().current_scene, hurt.global_position, &"stone"))
 	get_tree().current_scene.add_child(wave)
@@ -991,13 +1031,17 @@ func _start_transform() -> void:
 	_play(&"Transform")
 
 
-func _state_transform(delta: float) -> void:
-	var input := _move_input()
-	var hv := Vector3(velocity.x, 0.0, velocity.z).move_toward(input * transform_move_speed, acceleration * delta)
+## Transforming and drinking: a slow walk, still facing the lock target.
+func _slow_walk(speed: float, delta: float) -> void:
+	var hv := Vector3(velocity.x, 0.0, velocity.z).move_toward(_move_input() * speed, acceleration * delta)
 	velocity.x = hv.x
 	velocity.z = hv.z
 	if lock_target:
 		_face_toward(lock_target.get_lock_point() - global_position, delta)
+
+
+func _state_transform(delta: float) -> void:
+	_slow_walk(transform_move_speed, delta)
 	_sync(&"Transform", [transform_swap_at, transform_time], [0.267, 0.5])
 	if not _swapped and state_time >= transform_swap_at:
 		_swapped = true
@@ -1017,12 +1061,7 @@ func _start_drink() -> void:
 
 
 func _state_drink(delta: float) -> void:
-	var input := _move_input()
-	var hv := Vector3(velocity.x, 0.0, velocity.z).move_toward(input * drink_move_speed, acceleration * delta)
-	velocity.x = hv.x
-	velocity.z = hv.z
-	if lock_target:
-		_face_toward(lock_target.get_lock_point() - global_position, delta)
+	_slow_walk(drink_move_speed, delta)
 	_sync(&"Drink", [drink_heal_at, drink_time], [0.533, 1.1])
 	if not _healed and state_time >= drink_heal_at:
 		_healed = true
@@ -1200,8 +1239,7 @@ func _die() -> void:
 		return
 	rally = 0.0
 	rally_changed.emit(rally)
-	_buff = {}
-	_buff_left = 0.0
+	_end_buff()
 	_set_lock(null)
 	sword_hitbox.active = false
 	_enter(State.DEAD)

@@ -49,10 +49,14 @@ builds go on GitHub releases, not in git.
 
 - **Title screen:** the camera circles the arena. Its buttons are Fight, Settings, Controls and Quit.
 - **Loadout:** pick a weapon with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a click or A.
-  Retrying after a death or a win comes straight back here with your last pick selected.
+  Retrying after a death or a win comes straight back here with your last pick selected; Esc or B from
+  there goes to the title.
 - **Pause** (Esc / Start, or switching to another window): Resume, Settings, Controls, Restart fight, Quit to title, Quit game.
-- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master and effects volume and fullscreen.
-  They're saved to `user://settings.cfg`.
+  It also works on the death and victory screens.
+- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master and effects volume (shown as percentages)
+  and fullscreen. They're saved to `user://settings.cfg`.
+- **In the fight:** a press that can't happen flashes the readout that says why: the blood bar for a skill you
+  can't afford, the bullets line for an empty or holstered gun, the flask line when it's empty.
 - **Controls:** the full key and button list, on the title and pause menus. It isn't shown during the fight.
 
 Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepad.
@@ -236,7 +240,7 @@ scripts/hurtbox.gd      hittable volume that forwards hits to its owner's take_h
 scripts/camera_rig.gd   orbit and lock-on camera with a spring arm
 scripts/hud.gd          bars (rally in orange), flasks, weapon, boss bar, reticle, banners
 scripts/menus.gd        title, loadout, pause, settings and controls screens
-scripts/main.gd         builds the arena ring; runs title → loadout → fight, pause and retries
+scripts/main.gd         runs title → loadout → fight, pause and retries
 scripts/sfx.gd          plays sound effects, positional or flat, on the SFX bus (autoload "Sfx")
 scripts/fx.gd           hit bursts, the critical flash, quickstep mist, muzzle flash, bullet tracers
 scripts/projectile.gd   a travelling hitbox (the Moonlight Wave)
@@ -247,13 +251,16 @@ scripts/whip_rope.gd    the whip's simulated chain
 scripts/inputs.gd       every input binding, registered in code
 scripts/game.gd         settings (saved), hit-stop, camera shake, debug boxes, the chosen weapon (autoload)
 scripts/model_util.gd   switches on the vertex colours the Blender models use
+scripts/ui_style.gd     the look the HUD and menus share (the serif title font)
+scripts/debug_shapes.gd the see-through hit/hurtbox meshes shown with F1
 assets/knight/          knight.glb and the Blender script that builds, rigs and animates it
 assets/weapons/         weapons.glb (all eight forms) and its Blender script
 assets/golem/           golem.glb and its Blender script (plus render.py for previews)
 assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, spires, rubble) and its Blender script
 assets/sfx/             the generated sound effects
 tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
-tests/                  headless combat test and a screenshot script
+tests/                  headless combat test and screenshot scripts
+docs/                   one doc per area (how it works, directives, gotchas), for working on the code
 ```
 
 Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy hurtbox.
@@ -264,7 +271,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 117 checks:
+The test runs 124 checks:
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
@@ -274,15 +281,18 @@ The test runs 117 checks:
   early shots and the slam not parrying.
 - **Skills:** blood filling and gating skills, every form's skill and its cost, multi-hit counts, the
   Moonlight Wave from 10 m, the buff, and the whip's stretched reach.
+- **Feedback:** refused presses reporting what's missing (blood, a holstered gun, an empty flask), and the weapon
+  hitbox's sweep step and debug box matching every form.
 - **Targeting:** soft-lock turning an attack, and switching between two locked targets.
 - **Golem:** each of its moves landing where it should (the stomp behind it, the charge from 9 m, the delayed slam
   catching a roll timed for the normal one, the burst all round), its choices (charging from range,
   stomping loiterers, more delayed slams against rollers, no burst in phase one), combos, backing off, the
   phase-two roar, and a 60-second free fight to check it keeps mixing its moves and never gets stuck.
 - **Polish:** every sound loads, the weapon trail, the whip's curl, strafing and walking backwards.
-- **Menus:** settings saving to disk, title → loadout → fight, and pause, back and resume.
+- **Menus:** settings saving to disk, title → loadout → fight, pause, back and resume, the pause menu after the
+  fight ends, back from a post-fight loadout going to the title, and only the first ending getting a banner.
 - **Everything else:** the flask, stamina rules, the golem's poise break and the critical hit, lock-on, one hit per attack,
-  and death.
+  and death (which also clears the buff readout).
 
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.

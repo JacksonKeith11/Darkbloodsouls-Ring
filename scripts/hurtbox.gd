@@ -18,6 +18,8 @@ func _ready() -> void:
 	target = get_parent()
 	while target != null and not target.has_method("take_hit"):
 		target = target.get_parent()
+	if target == null:
+		push_warning("Hurtbox %s has no ancestor with take_hit(); it can't be hit" % get_path())
 	_debug = DebugShapes.build(self, Color(0.2, 0.6, 1.0, 0.22))
 	Game.debug_boxes_changed.connect(_on_debug)
 

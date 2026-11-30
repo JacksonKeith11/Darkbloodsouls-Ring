@@ -96,14 +96,9 @@ func _make_materials() -> void:
 	_bronze.roughness = 0.38
 
 
+## The floor's mesh is the 64 m plane in main.tscn; this gives it the shader.
 func _floor() -> void:
 	var mesh_node: MeshInstance3D = get_node("../Floor/Mesh")
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(64, 64)
-	plane.subdivide_width = 1
-	plane.subdivide_depth = 1
-	mesh_node.mesh = plane
-	mesh_node.position.y = 0.0
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.05
 	noise.fractal_octaves = 5
@@ -183,7 +178,7 @@ func _fire(at: Vector3) -> void:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = _soft_dot()
+	m.albedo_texture = Fx.soft_dot()
 	flames.material_override = m
 	flames.amount = 26
 	flames.lifetime = 0.7
@@ -229,20 +224,6 @@ func _fire(at: Vector3) -> void:
 	add_child(embers)
 
 
-func _soft_dot() -> Texture2D:
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	var t := GradientTexture2D.new()
-	t.gradient = g
-	t.fill = GradientTexture2D.FILL_RADIAL
-	t.fill_from = Vector2(0.5, 0.5)
-	t.fill_to = Vector2(0.5, 0.0)
-	t.width = 64
-	t.height = 64
-	return t
-
-
 func _spires() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
@@ -267,7 +248,7 @@ func _ash() -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.albedo_color = Color(0.75, 0.74, 0.72, 0.5)
-	m.albedo_texture = _soft_dot()
+	m.albedo_texture = Fx.soft_dot()
 	ash.material_override = m
 	ash.amount = 160
 	ash.lifetime = 12.0

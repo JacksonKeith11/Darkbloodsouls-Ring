@@ -29,6 +29,7 @@ func _ready() -> void:
 	menus.resume_pressed.connect(resume)
 	menus.restart_pressed.connect(_restart.bind(true))
 	menus.quit_to_title_pressed.connect(_restart.bind(false))
+	menus.title_requested.connect(_restart.bind(false))
 	if not start_menus:
 		_begin_fight()
 		return
@@ -71,8 +72,9 @@ func _begin_fight() -> void:
 	_set_mouse(true)
 
 
+## Works after the fight has ended too, so there's a way to the title or out of the game.
 func pause() -> void:
-	if phase != Phase.FIGHT or get_tree().paused:
+	if phase not in [Phase.FIGHT, Phase.OVER] or get_tree().paused:
 		return
 	get_tree().paused = true
 	_set_mouse(false)
@@ -97,7 +99,7 @@ func _set_mouse(captured: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause") and phase == Phase.FIGHT:
+	if event.is_action_pressed("pause") and phase in [Phase.FIGHT, Phase.OVER]:
 		pause()
 		get_viewport().set_input_as_handled()
 	elif _can_retry and (event.is_action_pressed("attack") or event.is_action_pressed("roll")):
@@ -106,5 +108,5 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	# alt-tabbing away mid-fight pauses
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and phase == Phase.FIGHT and DisplayServer.get_name() != "headless":
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and phase in [Phase.FIGHT, Phase.OVER] and DisplayServer.get_name() != "headless":
 		pause()

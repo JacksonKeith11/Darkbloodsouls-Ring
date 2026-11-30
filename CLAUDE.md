@@ -9,11 +9,31 @@ design numbers and the layout; this file covers how to work on it.
 
 - Work so far has been committed and pushed straight to `main`. There's no CI yet.
 - Run the combat test before every push. It must end `RESULT: 0 failure(s)`:
-  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 4 minutes, 115+ checks).
+  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 4 minutes, 120+ checks).
 - When a change alters a design number, a control or how something works, update README.md in the same
   commit. Add a check to `tests/combat_test.gd` for each new mechanic.
+- When a change alters how an area works or turns up a new gotcha, update its doc (below) in the same commit.
 - Commit generated outputs (`*.glb`, `assets/sfx/*.wav`) together with the script change that made them.
-  Never commit `.godot/` or `__pycache__/`.
+  Never commit `.godot/`, `__pycache__/` or `build/`.
+
+## Area docs
+
+Each area has a doc covering how it works, its design directives and its gotchas. Don't read them up
+front. Read the matching one before changing something in that area:
+
+| Changing... | Read |
+|---|---|
+| `player.gd`: states, movement, dodging, stamina, rally, flask, critical hits, lock-on, soft-lock | `docs/player.md` |
+| `weapon_data.gd`, weapon forms and movesets, skills and blood, the gun, `projectile.gd`, `whip_rope.gd`, `weapon_trail.gd`, `build_weapons.py` | `docs/weapons.md` |
+| `golem.gd`: AI, the attack table, phase two, poise, parries | `docs/golem.md` |
+| `hitbox.gd`, `hurtbox.gd`, `debug_shapes.gd`, physics layers, tokens | `docs/hitboxes.md` |
+| `main.gd` (game flow), `menus.gd`, `hud.gd`, `stat_bar.gd`, `game.gd` (settings, hit-stop), `ui_style.gd` | `docs/ui.md` |
+| `camera_rig.gd`, `inputs.gd`, bindings | `docs/camera-input.md` |
+| `arena.gd`, `shaders/floor.gdshader`, `build_arena.py`, lighting and the environment in `main.tscn` | `docs/arena.md` |
+| Any Blender script (`assets/*/source/`), poses, animations, `model_util.gd` | `docs/assets.md` |
+| `sfx.gd`, `tools/make_sounds.py`, `fx.gd` | `docs/audio-fx.md` |
+| `tests/`, screenshots | `docs/testing.md` |
+| `export_presets.cfg`, builds, GitHub releases | `docs/release.md` |
 
 ## Tools in a cloud session
 
@@ -24,69 +44,29 @@ Nothing is preinstalled. Get them like this:
 - **Screenshots:** `apt-get install -y xvfb mesa-vulkan-drivers`, then
   `xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver vulkan --fixed-fps 60 --resolution 1280x720 res://tests/shots.tscn -- OUT_DIR`
   (about 2–3 minutes with software rendering). Look at the PNGs: that's the only way to see the game here.
-  Eevee in Blender needs a GPU and won't run; `assets/golem/source/render.py` uses Cycles on the CPU.
 
-## Releases
-
-- Builds go on GitHub releases (tag `vX.Y.Z`), never in git. Bump `application/file_version` and
-  `product_version` in `export_presets.cfg` to match the tag.
-- **Export templates:** the full templates archive is 1.3 GB. To get only the Windows ones, read the
-  `.tpz` (a zip) over HTTP range requests with Python's `zipfile` and extract `templates/version.txt`,
-  `windows_release_x86_64.exe` and `windows_debug_x86_64.exe` into
-  `~/.local/share/godot/export_templates/4.7.2.stable/`.
-- **Check a build here:** `godot --headless --main-pack build/windows/DarkbloodsoulsRing.exe --quit-after 300`
-  loads the packed game with the Linux engine; missing resources show up as errors.
-- **Upload:** create the release with `gh api repos/JacksonKeith11/Darkbloodsouls-Ring/releases`, then POST
-  the zip to the `upload_url` it returns (uploads.github.com).
-
-## Gotchas
+## Gotchas that cut across areas
 
 - **New `class_name`:** run `godot --headless --import` once after adding a script with a new `class_name`,
   or other scripts fail with "Identifier not declared". The same goes after replacing a `.glb`.
 - **Vertex colours:** all models are coloured with vertex colours, which Godot's glTF import ignores.
   `ModelUtil.use_vertex_colours()` switches them on. Call it on any new model, or it renders white.
-- **Animation timing is data:**
-  - Animations are authored at 30 fps.
-  - Gameplay timings live in code, and `_sync()` in `player.gd` stretches each animation to match
-    using the marks in `WeaponData.ANIM_MARKS` (end of windup, end of live frames, end).
-  - If you change an animation's keyframes in Blender, update its marks.
-  - The golem's hitbox frame windows in `golem.gd` (`attacks`) are frame numbers in its animations.
-- **Bone conventions in the Blender scripts:**
-  - Poses are rotations in *armature* axes relative to the parent's posed frame. The front is -Y.
-  - +X pitches upward bones forward but swings hanging limbs backward. Torso pitch therefore swings
-    the arms too, which caught me twice: compensate in the arm.
-  - `"world_rot"` sets a bone's final orientation directly.
-  - `"_ik_left": offset` puts the left hand on the weapon's grip (two-handed poses).
-- **Weapons are separate models**, built in grip space (weapon along +Z in Blender, which becomes +Y in
-  Godot) and hung on the knight's `sword` bone. The bone's +Y runs along the weapon, so hitbox offsets
-  are `(0, centre, 0)`.
-- **Fast swings:** a fast weapon can move more than its own size in one physics frame. `Hitbox` checks
-  the positions in between (shape queries). Keep hitboxes on `Hitbox`, don't use raw `Area3D`s.
-- **Golem attacks are data:** the `attacks` table in `golem.gd` holds each move's range, angle, weight,
-  cooldown, phase, frame windows, holds, movement and chains, and `choose_attack()` adds the
-  situational weights. A new move needs an action in `build_golem.py`, an entry there, and any new
-  hitboxes in `hitbox_defs`. Phase two scales animation speed, so read frames from
-  `anim.current_animation_position`, never from elapsed time.
-- **glTF mirrors angles:** Blender's XY becomes Godot's X/-Z, so an arc built from 0° to +θ in Blender
-  runs from 0° to −θ in Godot. That's why the lintels are rotated by `-(a + bay)` in `arena.gd`.
+- **Timing is data:** gameplay timings live in code, and the game stretches animations (authored at 30 fps)
+  to match. If you change an animation's keyframes in Blender, update the knight's `WeaponData.ANIM_MARKS`
+  or the golem's frame windows in `golem.gd`.
+- **Phase two speeds the golem's animations up**, so read its frames from `anim.current_animation_position`,
+  never from elapsed time.
+- **Damage goes through `Hitbox`:** keep every damaging volume on `Hitbox`, and give every hitbox of one
+  attack the same fresh `token`. After resizing a hitbox's shape at runtime, call `refresh_shape()`.
+- **Pause:** `main.gd` pauses the whole tree. Only `menus.gd`, `game.gd` and `sfx.gd` run with
+  `PROCESS_MODE_ALWAYS`; anything else that must work while paused needs it too. Don't `await` timers
+  in nodes a scene reload can free; use a tween owned by the node.
 - **Rendering here:** the software Vulkan renderer bands smooth gradients (the sky) and is slow with
-  volumetric fog. Judge colour and banding on a real GPU, and use the screenshots for layout and composition.
-- **Skills and the gun are data:** `WeaponData.SKILLS` holds each form's skill (hits, repeat, projectile,
-  buff, reach, no_hit), and parry windows are the `parry` entries in the golem's `attacks` table.
-- **One hit per attack:** set `hitbox.token` once per attack on every hitbox it uses, so a fist and a
-  shockwave can't both land.
-- **Rigid skinning:** every mesh part is weighted 1.0 to one bone. There's no weight painting. Gaps at
-  joints are covered by orbs (golem) or overlapping armour (knight).
-- **Pause:** `main.gd` pauses the tree. `menus.gd`, `game.gd` and `sfx.gd` run with `PROCESS_MODE_ALWAYS`.
-  Anything that must work while paused needs that too.
-- **Tests:**
-  - Set `main.start_menus = false` before adding the scene, to skip the title and loadout.
-  - Drive the player with `player.request(&"roll")` etc., or `Input.action_press()` for held input.
-  - Time with physics frames (`_seconds()`), never real time.
-- **Sounds:** `tools/make_sounds.py` (standard library only) writes `assets/sfx/`. Numbered files are
-  variants. Add every new sound to `Sfx.SOUNDS`: exported builds can't list `res://` folders.
-  You can't hear anything here; check a new sound's shape with
-  `ffmpeg -i x.wav -lavfi showspectrumpic=s=600x300 x.png`.
+  volumetric fog. Judge colour on a real GPU, and use the screenshots for layout and composition.
+- **Type inference:** `var to := lock_target.get_lock_point() - global_position` fails because
+  `lock_target` is a `Node3D`. Write `var to: Vector3 = ...`.
+- **Don't fail silently:** missing sounds, unreadable settings and orphaned hurtboxes `push_error` or
+  `push_warning`. A press the player can't act on emits `refused`. Keep new code to that standard.
 
 ## Regenerating assets
 
@@ -99,6 +79,4 @@ python3 tools/make_sounds.py
 godot --headless --import
 ```
 
-To preview poses before exporting, add `PREVIEW_WEAPON=<form>` to the knight build, then run
-`ARM=KnightRig CAMSCALE=0.5 blender -b /tmp/knight/knight.blend -P assets/golem/source/render.py -- OUT three Spin:12 Light1:6,10`
-(views: front, side, three). Check renders after every pose change; first attempts at poses are often wrong.
+Pose previews and the Blender conventions are in `docs/assets.md`.

@@ -615,48 +615,21 @@ func _on_impact(kind: StringName) -> void:
 			at.y = 0.05
 			Game.shake(clampf(0.9 - player.global_position.distance_to(at) * 0.07, 0.15, 0.9) if player else 0.5)
 			Sfx.play(&"slam_impact", at, 3.0, 0.03)
-			_dust(at, 1.4)
+			Fx.dust(get_parent(), at, 1.4)
 		&"stomp":
 			var at := global_position + _forward() * 0.6
 			Game.shake(clampf(0.8 - dist * 0.06, 0.15, 0.8))
 			Sfx.play(&"slam_impact", at, 0.0, 0.08)
-			_dust(at, 2.6)
+			Fx.dust(get_parent(), at, 2.6)
 		&"burst":
 			Game.shake(1.0)
 			Sfx.play(&"poise_break", self, 4.0, 0.0)
 			Sfx.play(&"slam_impact", self, 4.0, 0.0)
 			Fx.burst(get_parent(), get_lock_point(), &"crit", Vector3.UP)
-			_dust(global_position, 4.0)
+			Fx.dust(get_parent(), global_position, 4.0)
 		&"roar":
 			Game.shake(0.8)
-			_dust(global_position, 3.0)
-
-
-func _dust(at: Vector3, radius: float) -> void:
-	var p := CPUParticles3D.new()
-	var m := BoxMesh.new()
-	m.size = Vector3.ONE * 0.12
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.36, 0.33, 0.29)
-	m.material = mat
-	p.mesh = m
-	p.amount = int(40 + radius * 15)
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.lifetime = 1.1
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = radius
-	p.direction = Vector3.UP
-	p.spread = 70.0
-	p.initial_velocity_min = 2.0
-	p.initial_velocity_max = 6.0
-	p.gravity = Vector3(0, -14, 0)
-	p.scale_amount_min = 0.5
-	p.scale_amount_max = 1.6
-	get_parent().add_child(p)
-	p.global_position = at
-	p.emitting = true
-	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+			Fx.dust(get_parent(), global_position, 3.0)
 
 
 # ------------------------------------------------------------------ phase two

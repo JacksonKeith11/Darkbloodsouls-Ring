@@ -1,0 +1,61 @@
+# The golem (the Mossbound Colossus)
+
+`scripts/golem.gd` (class `Golem`), `scenes/golem.tscn`, the model in `assets/golem/golem.glb`
+(built by `assets/golem/source/build_golem.py`). The README lists its moves, damage and phase two.
+
+## How it works
+
+- **States:** DORMANT (until the player comes within `aggro_range`, or hits it), CHASE, ATTACK,
+  RECOVER, STAGGERED and DEAD.
+- **The attack table** (`attacks`) is data. Each move has:
+  - `range` (m), `angle` (degrees off its nose), `weight`, `cooldown` and the first `phase` it appears in.
+  - `track_until` / `track_rate`: it turns to follow you until this frame, then commits, so a late
+    sideways roll works.
+  - `windows`: the frames each hitbox is live.
+  - `impact` / `whoosh`: frames for the big moment and the swing sound.
+  - Optional:
+    - `hold` freezes the windup (the delayed slam).
+    - `move` drives it forward (the charge).
+    - `chain` continues into another move.
+    - `steps` are footfall frames.
+    - `parry` is the frames a gunshot parries it.
+    - `glow_until` swells the core.
+- **Choosing:** every `think_interval`, `choose_attack(dist, angle)` builds weighted options from the
+  moves that fit. It then adjusts the weights:
+  - Standing behind it makes Stomp ×10.
+  - Two or more recent dodges make DelayedSlam ×4.
+  - Drinking makes the punishes ×3.
+  - Burst is ×2 up close.
+  - A move used twice running is ×0.25.
+  - Beyond 5.2 m it may just keep walking.
+- **Personal space:** crowding its front makes it back off for up to 1.2 s (`_wants_space`).
+- **Hitboxes and hurtboxes** are built in `_build_boxes()` from `hitbox_defs` and `hurtbox_defs`.
+  - They hang on `BoneAttachment3D`s, or on the golem itself when `bone` is `""`.
+  - Every hitbox of one attack shares `_attack_token`, so a fist and its shockwave count as one hit.
+- **Poise:** each hit takes its `poise_damage`. At zero, `_break_poise()` drops it to one knee
+  (STAGGERED, the `Stagger` animation). A critical hit can land during frames `crit_window`. Poise
+  refills after `poise_regen_delay` seconds untouched.
+- **Parry:** `on_shot()` within `parry_range` during a `parry` window also calls `_break_poise()`.
+- **Phase two** starts at `phase_two_at` of its health. `_check_phase()` only sets `_phase_pending`, and
+  the switch happens at the next CHASE or RECOVER, so it never cuts an attack short. It roars (a shove
+  with no stagger to its poise), glows hotter, and moves faster. It shortens recovery, chains more and
+  adds the Burst.
+
+## Adding a move
+
+1. Add an action to `build_golem.py` and regenerate (see [assets.md](assets.md)).
+2. Add an entry to `attacks` with frame numbers read from that action (30 fps).
+3. Add any new hitboxes to `hitbox_defs`. `tests/combat_test.gd` checks the hitbox count.
+4. Add a situational weight in `choose_attack()` if it needs one, and a check to the combat test.
+
+## Gotchas
+
+- **Reading frames:** phase two scales animation speed (`_speed()`). Read frames from
+  `anim.current_animation_position * FPS`, never from elapsed time.
+- **Roar:** its `weight` is 0, so the AI never picks it. It's started by `_enter_phase_two()`.
+- **`reset_fight()`** is for the tests. It restores health, poise and phase but not a dead golem's
+  state, model pose or hurtboxes.
+- **Death:** `_die()` removes it from the `lock_target` group and turns its hurtboxes off. Anything that
+  targets it must check `is_alive()`.
+- **Critical hits:** `begin_critical()` pauses the kneel and `end_critical()` resumes it past the
+  window. `receive_critical()` can kill it in between, so `end_critical()` must tolerate DEAD (it does).

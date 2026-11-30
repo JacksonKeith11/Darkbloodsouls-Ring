@@ -26,11 +26,12 @@ var skill_label: Label
 var buff_label: Label
 var weapon_label: Label
 var _serif: SystemFont
+## Only the first ending gets a banner (a Moonlight Wave can still fell the golem after you die).
+var _outcome_shown := false
 
 
 func _ready() -> void:
-	_serif = SystemFont.new()
-	_serif.font_names = PackedStringArray(["Cinzel", "Trajan Pro", "Georgia", "Times New Roman", "serif"])
+	_serif = UiStyle.serif()
 
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -99,7 +100,7 @@ func _ready() -> void:
 	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	banner.add_child(banner_label)
-	prompt = _label("Press attack or roll to try again", 20, Color(0.85, 0.82, 0.75))
+	prompt = _label("Attack or roll to try again  ·  Pause for the menu", 20, Color(0.85, 0.82, 0.75))
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.visible = false
 	root.add_child(prompt)
@@ -117,6 +118,7 @@ func _ready() -> void:
 		_update_skill())
 	player.buff_changed.connect(func(n: String, left: float) -> void:
 		buff_label.text = "%s  %ds" % [n, ceili(left)] if left > 0.0 else "")
+	player.refused.connect(_on_refused)
 	golem.health_changed.connect(boss_bar.set_values)
 	golem.awakened.connect(_on_boss_awake)
 	golem.died.connect(_on_boss_died)
@@ -167,11 +169,29 @@ func _update_bullets() -> void:
 	if player.weapon == &"":
 		return
 	if player.form_data().two_handed:
-		bullets_label.text = "Gun holstered (two-handed)"
+		bullets_label.text = "Gun holstered"
 		bullets_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.62, 0.7))
 	else:
 		bullets_label.text = "Bullets  %d" % player.bullets
 		bullets_label.add_theme_color_override("font_color", Color(0.82, 0.84, 0.88))
+
+
+## A press that couldn't happen: flash the readout that says why.
+func _on_refused(reason: StringName) -> void:
+	var c: CanvasItem
+	match reason:
+		&"blood":
+			c = blood_bar
+		&"bullets", &"gun_holstered":
+			c = bullets_label
+		&"flasks":
+			c = flask_label
+		_:
+			return
+	Sfx.play(&"ui_back", null, -14.0, 0.0)
+	var t := c.create_tween()
+	c.modulate = Color(1.0, 0.35, 0.3)
+	t.tween_property(c, "modulate", Color.WHITE, 0.35)
 
 
 func _layout() -> void:
@@ -227,14 +247,22 @@ func _on_boss_died() -> void:
 	_banner("GREAT ENEMY FELLED", Color(0.92, 0.78, 0.42), 1.4, &"victory")
 
 
+## A tween rather than awaited timers: it pauses with the game and dies with the scene,
+## so restarting from the pause menu mid-banner can't resume it on a freed HUD.
 func _banner(text: String, color: Color, delay: float, sound: StringName) -> void:
-	await get_tree().create_timer(delay).timeout
-	Sfx.play(sound, null, -2.0, 0.0)
-	banner_label.text = text
-	banner_label.add_theme_color_override("font_color", color)
-	banner.visible = true
-	banner.modulate.a = 0.0
-	create_tween().tween_property(banner, "modulate:a", 1.0, 1.4)
-	await get_tree().create_timer(2.2).timeout
-	prompt.visible = true
-	retry_ready.emit()
+	if _outcome_shown:
+		return
+	_outcome_shown = true
+	var t := create_tween()
+	t.tween_interval(delay)
+	t.tween_callback(func() -> void:
+		Sfx.play(sound, null, -2.0, 0.0)
+		banner_label.text = text
+		banner_label.add_theme_color_override("font_color", color)
+		banner.visible = true
+		banner.modulate.a = 0.0)
+	t.tween_property(banner, "modulate:a", 1.0, 1.4)
+	t.tween_interval(0.8)
+	t.tween_callback(func() -> void:
+		prompt.visible = true
+		retry_ready.emit())

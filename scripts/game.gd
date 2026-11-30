@@ -40,11 +40,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
+	var err := cfg.load(SETTINGS_PATH)
+	if err == OK:
 		for key in DEFAULTS:
 			var v = cfg.get_value("settings", key, DEFAULTS[key])
 			if typeof(v) == typeof(DEFAULTS[key]):
 				settings[key] = v
+			else:
+				push_warning("Settings: ignoring %s = %s (expected a %s)" % [key, v, type_string(typeof(DEFAULTS[key]))])
+	elif err != ERR_FILE_NOT_FOUND:
+		push_warning("Settings: couldn't read %s (%s); using defaults" % [SETTINGS_PATH, error_string(err)])
 	apply_settings()
 
 
@@ -52,7 +57,9 @@ func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	for key in settings:
 		cfg.set_value("settings", key, settings[key])
-	cfg.save(SETTINGS_PATH)
+	var err := cfg.save(SETTINGS_PATH)
+	if err != OK:
+		push_warning("Settings: couldn't save %s (%s)" % [SETTINGS_PATH, error_string(err)])
 
 
 func set_setting(key: String, value: Variant) -> void:

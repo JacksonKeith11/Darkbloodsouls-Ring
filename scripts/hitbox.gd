@@ -28,17 +28,24 @@ var _has_last := false
 var _extent := 0.2
 var _debug: Array[MeshInstance3D] = []
 var _mat_on: StandardMaterial3D
-var _mat_off: StandardMaterial3D
 
 
 func _ready() -> void:
 	monitoring = true
 	monitorable = false
 	_mat_on = DebugShapes.material(Color(1.0, 0.15, 0.1, 0.45))
-	_mat_off = DebugShapes.material(Color(1.0, 0.8, 0.2, 0.08))
-	_debug = DebugShapes.build(self, Color(1.0, 0.8, 0.2, 0.08))
-	_extent = _smallest_extent()
 	Game.debug_boxes_changed.connect(_on_debug)
+	refresh_shape()
+
+
+## Call after resizing a collision shape (the player's weapon hitbox changes with each
+## form): the in-between checks step by the shape's smallest size, and the F1 debug mesh
+## copies the shape's size when it's built.
+func refresh_shape() -> void:
+	for mi in _debug:
+		mi.queue_free()
+	_debug = DebugShapes.build(self, _mat_on.albedo_color)
+	_extent = _smallest_extent()
 	_refresh_debug()
 
 

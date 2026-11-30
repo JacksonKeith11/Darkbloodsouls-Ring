@@ -1,0 +1,50 @@
+# Tests and screenshots
+
+| File | Runs | What it does |
+|---|---|---|
+| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 125 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
+| `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
+| `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
+| `tests/arena_shots.tscn` | needs a display | the arena from four angles |
+
+## The combat test
+
+- **Speed:** it takes about 4 minutes and must end `RESULT: 0 failure(s)` before every push.
+- **Setup:**
+  - It instances `scenes/main.tscn` with `start_menus = false` (straight into the fight) and turns the
+    golem's AI off.
+  - It starts golem moves directly with `golem.start_attack(name)`.
+- **Helpers:**
+  - `_reset(distance, weapon, form, behind)` puts both fighters back in a known state.
+  - `_lock(on)`, `_roll_forward()` and `_reset_golem_only()`.
+  - `_seconds(t)` and `_frames(n)` count physics frames. Never time with real time.
+- **Driving the player:** use `player.request(&"attack")` etc., or `Input.action_press()` for held input
+  (movement, a charged heavy).
+- **The menu checks** use a second `main.tscn` instance (`m2`) with menus on, and a standalone
+  `menus.gd` for the loadout's back button.
+- **New mechanics:** add a check for each one, printed with `_check(ok, "what it proves (value)")`.
+
+## Screenshots
+
+```
+apt-get install -y xvfb mesa-vulkan-drivers
+xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver vulkan --fixed-fps 60 \
+  --resolution 1280x720 res://tests/shots.tscn -- OUT_DIR
+```
+
+- **Speed:** a run takes about 2–3 minutes with software rendering.
+- **Look at the PNGs:** they're the only way to see the game in a cloud session. Use them for layout and
+  composition. The software renderer bands gradients and doesn't show real performance.
+- **`docs/screenshots.png`** is the README's image. Regenerate it from the arena or shots sheet when the
+  look changes.
+
+## Gotchas
+
+- **Calls that reload:** calling something that reloads the scene (`_restart`, the `title_requested`
+  connection in `main.gd`) from the test restarts the test itself. Test those paths on a standalone
+  node or check the signal instead.
+- **Known exit lines:** `Parameter "material" is null` comes from the headless dummy renderer.
+  "Leaked instance: AudioStreamPlaybackWAV" and "resources still in use" come from sounds still
+  playing at exit. Neither is a game bug.
+- **After adding a `class_name`** script, run `godot --headless --import` first, or the test fails with
+  "Identifier not declared".

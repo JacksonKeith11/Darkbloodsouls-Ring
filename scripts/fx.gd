@@ -5,6 +5,10 @@ extends RefCounted
 ##   &"blood"  the knight being hit
 ##   &"crit"   a critical hit: a big spray of chips and sparks with a flash of light
 ##   &"mist"   the faint grey haze a quickstep leaves behind
+## Also: muzzle() and tracer() for the gun, dust() for the golem's impacts, and soft_dot(),
+## the round fading sprite the mist, flames and ash are drawn with.
+
+static var _soft_dot: GradientTexture2D
 
 
 static func burst(parent: Node, at: Vector3, kind: StringName, toward := Vector3.UP) -> void:
@@ -19,28 +23,68 @@ static func burst(parent: Node, at: Vector3, kind: StringName, toward := Vector3
 		&"crit":
 			_spray(parent, at, toward, Color(0.36, 0.34, 0.31), 40, 0.1, 3.0, 9.0, 1.0)
 			_spray(parent, at, toward, Color(1.0, 0.55, 0.15), 30, 0.035, 5.0, 11.0, 0.6, true)
-			var light := OmniLight3D.new()
-			light.light_color = Color(1.0, 0.55, 0.2)
-			light.light_energy = 6.0
-			light.omni_range = 7.0
-			parent.add_child(light)
-			light.global_position = at
-			var t := light.create_tween()
-			t.tween_property(light, "light_energy", 0.0, 0.5)
-			t.tween_callback(light.queue_free)
+			_flash_light(parent, at, Color(1.0, 0.55, 0.2), 6.0, 7.0, 0.5)
 
 
 ## A gunshot's flash: a burst of sparks and a blink of light at the muzzle.
 static func muzzle(parent: Node, at: Vector3, dir: Vector3) -> void:
 	_spray(parent, at, dir, Color(1.0, 0.75, 0.35), 12, 0.03, 4.0, 9.0, 0.18, true)
+	_flash_light(parent, at, Color(1.0, 0.75, 0.4), 5.0, 5.0, 0.08)
+
+
+## A cloud of grit thrown up where the golem's fist, foot or burst hits the ground.
+static func dust(parent: Node, at: Vector3, radius: float) -> void:
+	var p := CPUParticles3D.new()
+	var m := BoxMesh.new()
+	m.size = Vector3.ONE * 0.12
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.36, 0.33, 0.29)
+	m.material = mat
+	p.mesh = m
+	p.amount = int(40 + radius * 15)
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.lifetime = 1.1
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = radius
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 6.0
+	p.gravity = Vector3(0, -14, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.6
+	parent.add_child(p)
+	p.global_position = at
+	p.emitting = true
+	p.get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+
+
+## A round sprite that fades to nothing at its edge (shared; don't modify it).
+static func soft_dot() -> Texture2D:
+	if _soft_dot == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		_soft_dot = GradientTexture2D.new()
+		_soft_dot.gradient = g
+		_soft_dot.fill = GradientTexture2D.FILL_RADIAL
+		_soft_dot.fill_from = Vector2(0.5, 0.5)
+		_soft_dot.fill_to = Vector2(0.5, 0.0)
+		_soft_dot.width = 64
+		_soft_dot.height = 64
+	return _soft_dot
+
+
+static func _flash_light(parent: Node, at: Vector3, color: Color, energy: float, reach: float, fade: float) -> void:
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.75, 0.4)
-	light.light_energy = 5.0
-	light.omni_range = 5.0
+	light.light_color = color
+	light.light_energy = energy
+	light.omni_range = reach
 	parent.add_child(light)
 	light.global_position = at
 	var t := light.create_tween()
-	t.tween_property(light, "light_energy", 0.0, 0.08)
+	t.tween_property(light, "light_energy", 0.0, fade)
 	t.tween_callback(light.queue_free)
 
 
@@ -76,23 +120,12 @@ static func _mist(parent: Node, at: Vector3) -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(0.6, 0.6)
 	p.mesh = q
-	# a soft round puff: a radial gradient that fades to nothing at the edge
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = g
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(0.5, 0.0)
-	tex.width = 64
-	tex.height = 64
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = tex
+	mat.albedo_texture = soft_dot()  # a soft round puff
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	p.material_override = mat
 	p.amount = 10

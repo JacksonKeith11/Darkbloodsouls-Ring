@@ -34,11 +34,18 @@ func _ready() -> void:
 	for key in SOUNDS:
 		var n: int = SOUNDS[key]
 		var list: Array[AudioStream] = []
+		var paths: Array[String] = []
 		if n == 0:
-			list.append(load("res://assets/sfx/%s.wav" % key))
+			paths.append("res://assets/sfx/%s.wav" % key)
 		else:
 			for v in range(1, n + 1):
-				list.append(load("res://assets/sfx/%s_%d.wav" % [key, v]))
+				paths.append("res://assets/sfx/%s_%d.wav" % [key, v])
+		for path in paths:
+			var stream: AudioStream = load(path) if ResourceLoader.exists(path) else null
+			if stream:
+				list.append(stream)
+			else:
+				push_error("Sfx: missing %s (run tools/make_sounds.py)" % path)
 		_streams[key] = list
 
 
@@ -70,7 +77,7 @@ func play(key: StringName, at: Variant = null, volume_db := 0.0, pitch_jitter :=
 
 
 func has_sound(key: StringName) -> bool:
-	return _streams.has(key) and not _streams[key].is_empty() and _streams[key].all(func(s): return s != null)
+	return _streams.has(key) and _streams[key].size() == maxi(SOUNDS.get(key, 0), 1)
 
 
 func _free_flat() -> AudioStreamPlayer:

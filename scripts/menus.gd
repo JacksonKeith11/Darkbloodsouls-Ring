@@ -9,11 +9,13 @@ signal loadout_chosen(index: int)
 signal resume_pressed
 signal restart_pressed
 signal quit_to_title_pressed
+## Back from the loadout when it was opened straight after a fight (no title behind it).
+signal title_requested
 
 const INK := Color(0.9, 0.86, 0.78)
 const GOLD := Color(0.88, 0.7, 0.4)
 
-var _serif: SystemFont
+var _serif := UiStyle.serif()
 var _screens := {}
 var _current := &""
 var _history: Array[StringName] = []
@@ -24,8 +26,6 @@ var _back_allowed := {}
 func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_serif = SystemFont.new()
-	_serif.font_names = PackedStringArray(["Cinzel", "Trajan Pro", "Georgia", "Times New Roman", "serif"])
 	_build_title()
 	_build_loadout()
 	_build_pause()
@@ -70,6 +70,8 @@ func back() -> void:
 		resume_pressed.emit()
 		return
 	if _history.is_empty():
+		if _current == &"loadout":
+			title_requested.emit()  # a retry opens the loadout with nothing behind it
 		return
 	show_screen(_history.pop_back(), false)
 
@@ -276,10 +278,12 @@ func _slider(grid: GridContainer, label: String, key: String, lo: float, hi: flo
 	s.custom_minimum_size = Vector2(240, 32)
 	s.focus_mode = Control.FOCUS_ALL
 	_style(s)
-	var value := _text("%.2f" % s.value, 16, INK)
-	value.custom_minimum_size = Vector2(56, 0)
+	# volumes read as percentages, the rest as multipliers
+	var fmt := func(v: float) -> String: return "%d%%" % roundi(v * 100.0) if key.ends_with("volume") else "%.2f×" % v
+	var value := _text(fmt.call(s.value), 16, INK)
+	value.custom_minimum_size = Vector2(64, 0)
 	s.value_changed.connect(func(v: float) -> void:
-		value.text = "%.2f" % v
+		value.text = fmt.call(v)
 		Game.set_setting(key, v))
 	row.add_child(s)
 	row.add_child(value)
@@ -293,10 +297,13 @@ func _check(grid: GridContainer, label: String, key: String) -> void:
 	var c := CheckButton.new()
 	c.name = "Setting_" + key
 	c.button_pressed = Game.settings[key]
+	c.text = "On" if c.button_pressed else "Off"  # the styled box hides the switch, so say it
 	c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	c.custom_minimum_size = Vector2(80, 36)
+	c.custom_minimum_size = Vector2(110, 36)
+	c.add_theme_font_size_override("font_size", 16)
 	_style(c)
 	c.toggled.connect(func(on: bool) -> void:
+		c.text = "On" if on else "Off"
 		Sfx.play(&"ui_select")
 		Game.set_setting(key, on))
 	grid.add_child(c)

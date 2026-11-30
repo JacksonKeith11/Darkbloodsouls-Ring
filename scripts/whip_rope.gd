@@ -47,6 +47,11 @@ func reset_pose() -> void:
 		_prev.append(p)
 
 
+## Straighten the cord on the next frame (when the whip appears or the form changes).
+func straighten() -> void:
+	_points.clear()
+
+
 func tip_offset_from_straight() -> float:
 	if _points.is_empty():
 		return 0.0

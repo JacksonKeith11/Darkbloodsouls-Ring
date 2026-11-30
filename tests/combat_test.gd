@@ -556,6 +556,33 @@ func _ready() -> void:
 	Input.action_release("move_right")
 	player.toggle_lock()
 
+	# --- the weapon hitbox follows the form (its size, and the step its in-between checks use)
+	var fit_bad := []
+	for w in WeaponData.ORDER:
+		for f in 2:
+			player.equip(w)
+			if f == 1:
+				player._set_form(1)
+			var width: float = player.form_data().hitbox[2]
+			if not is_equal_approx(player.sword_hitbox._extent, width) \
+					or not player.sword_hitbox._debug[0].mesh.size.is_equal_approx(player._hitbox_shape.size):
+				fit_bad.append(player.form)
+	_check(fit_bad.is_empty(), "the weapon hitbox's sweep step and debug box match each form %s" % ("" if fit_bad.is_empty() else str(fit_bad)))
+
+	# --- presses that can't happen say why
+	await _reset(4.0, &"holy_sword", 1)
+	var reasons: Array[StringName] = []
+	var on_refused := func(r: StringName) -> void: reasons.append(r)
+	player.refused.connect(on_refused)
+	player.request(&"skill")
+	player.request(&"shoot")
+	player.flasks = 0
+	player.request(&"drink")
+	player.refused.disconnect(on_refused)
+	_check(reasons == [&"blood", &"gun_holstered", &"flasks"], "refused presses report what's missing %s" % str(reasons))
+	await _frames(2)
+	_check(player.state == Player.State.MOVE, "a refused press doesn't start anything")
+
 	# --- settings and menus
 	var old: float = Game.settings.mouse_sensitivity
 	Game.set_setting("mouse_sensitivity", 1.7)
@@ -563,6 +590,23 @@ func _ready() -> void:
 	cfg.load(Game.SETTINGS_PATH)
 	_check(is_equal_approx(cfg.get_value("settings", "mouse_sensitivity", 0.0), 1.7), "settings save to disk")
 	Game.set_setting("mouse_sensitivity", old)
+
+	# --- the end of a fight
+	await _reset(4.0, &"hunter_axe")
+	player.blood = player.max_blood
+	player.request(&"skill")
+	await _seconds(0.8)
+	var hud = main.get_node("HUD")
+	var buffed: bool = hud.buff_label.text != ""
+	player.health = 0.0
+	player._die()
+	_check(buffed and hud.buff_label.text == "", "dying clears the buff readout")
+	golem._die()  # e.g. a Moonlight Wave still in the air
+	await _seconds(2.6)
+	_check(hud.banner_label.text == "YOU DIED", "only the first ending gets a banner (%s)" % hud.banner_label.text)
+	main.pause()
+	_check(get_tree().paused and main.menus.current() == &"pause", "the pause menu opens after the fight is over")
+	main.resume()
 
 	main.queue_free()
 	await _frames(3)
@@ -587,6 +631,17 @@ func _ready() -> void:
 	_check(menus.current() == &"pause", "back from settings returns to the pause menu")
 	m2.resume()
 	_check(not get_tree().paused and not menus.is_open(), "resume closes it")
+
+	m2.queue_free()
+	await _frames(2)
+	var lone = load("res://scripts/menus.gd").new()
+	add_child(lone)
+	var to_title := [false]
+	lone.title_requested.connect(func() -> void: to_title[0] = true)
+	lone.show_loadout(0)  # as after a retry: nothing behind it
+	lone.back()
+	_check(to_title[0], "back from a loadout opened after a fight goes to the title")
+	lone.queue_free()
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)
@@ -634,8 +689,7 @@ func _reset(distance: float, weapon_id := &"saw_cleaver", form := 0, behind := f
 	player.flasks = player.max_flasks
 	player.bullets = player.max_bullets
 	player.blood = 0.0
-	player._buff = {}
-	player._buff_left = 0.0
+	player._end_buff()
 	player._buffered = &""
 	player._last_hit_token = -1
 	player._enter(Player.State.MOVE)

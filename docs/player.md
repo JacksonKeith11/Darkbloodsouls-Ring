@@ -1,0 +1,66 @@
+# The player knight
+
+`scripts/player.gd` (class `Player`), `scenes/player.tscn`, the model in `assets/knight/knight.glb`.
+Weapons, skills and the gun have their own doc ([weapons.md](weapons.md)); this one covers the state
+machine, movement, dodging, stamina, health, rally, the flask, critical hits and targeting. Design
+numbers are exported variables (grouped in the inspector) and listed in the README.
+
+## How it works
+
+- **One state machine owns every timing.** `State` is MOVE, ROLL, BACKSTEP, QUICKSTEP, ATTACK, SHOOT,
+  TRANSFORM, DRINK, CRITICAL, STAGGER or DEAD. `_physics_process` ticks the input, stamina, rally, buff
+  and lock, then calls `_state_<name>()`. `_enter(state)` resets `state_time`.
+- **Input is buffered.** `_read_buttons()` turns presses into `request(action)`. A request is held for
+  `input_buffer` seconds, and each state calls `_try_actions(allow_roll, allow_attack, in_combo)` from
+  the moment it can be cancelled. Tests drive the player the same way, with `player.request(&"roll")`.
+- **Refused presses.** `request()` drops an action that can never start (no blood for the skill, no
+  bullets, gun holstered by a two-handed form, empty flask) and emits `refused(reason)`. The HUD flashes
+  the readout that explains it. Add a case to `_lacking()` for any new resource-gated action.
+- **Roll on release.** A tap shorter than `tap_window` rolls when Space/B is released; holding sprints.
+  `roll_on_press` switches to rolling on press.
+- **Bloodborne's dodge** (`_dodge()`): not locked on, it rolls, or backsteps with no stick input. Locked
+  on, it quicksteps (left, right or back), unless you push within `quickstep_forward_cone_deg` of the
+  target, which still rolls. `quickstep_when_locked` turns quicksteps off.
+- **Travel curve.** Rolls, quicksteps and backsteps use `_travel()`: fast out of the gate, easing to a
+  stop, scaled to cover the exact distance.
+- **Stamina** regenerates only in MOVE, TRANSFORM, DRINK and STAGGER, after `regen_delay` (longer if it ran
+  dry). Actions need stamina above zero, not the full cost, as in the Souls games.
+- **Rally:** `take_hit()` sets `rally` to the damage just taken (replacing any older rally). It holds for
+  `rally_hold` seconds, then drains. Damage you deal (`_on_damage_dealt`) wins some back. The flask
+  caps rally so health plus rally never exceeds the maximum.
+- **Critical hits:** an attack press near an enemy whose `crit_open()` is true starts CRITICAL instead
+  of a swing. The player glides to `get_crit_point()`, deals `critical_damage` at `critical_hit_at`,
+  and calls `begin_critical()` / `end_critical()` on the target around it.
+- **Lock-on and targeting:** `toggle_lock()` scores enemies in the `lock_target` group by angle from the
+  camera and distance. `switch_target(±1)` picks the next one left or right on screen.
+  Not locked on, attacks and shots soft-lock (`_soft_target`) toward an enemy near where you're
+  pushing. Targets need `get_lock_point()` and `is_alive()`.
+- **Animation sync.** `_play(name)` starts an animation (once). `_sync(name, state_marks, anim_marks)` sets
+  the playback rate piecewise so each phase of the move lines up with the animation's keyframes, and
+  seeks if it drifts by more than 0.05 s. Change a timing and the animation stretches to match.
+  `_anim_prefix()` gives two-handed forms their own idle, run, strafe and quickstep animations.
+
+## Directives
+
+- Gameplay timings live in the exported variables and `WeaponData`, never in the animations.
+- Every state that moves the knight sets `velocity.x/z` itself. Gravity and `move_and_slide()` run
+  once at the end of `_physics_process`.
+- Signals (`health_changed`, `stamina_changed`, `blood_changed`, `refused`...) are the HUD's only source.
+  Emit one whenever the value changes, including resets (see `_end_buff()`).
+
+## Gotchas
+
+- `var to := lock_target.get_lock_point() - global_position` fails type inference, because `lock_target`
+  is a `Node3D`. Write `var to: Vector3 = ...`.
+- I-frames are measured from the state's start (`is_invulnerable()`), so lengthening a roll's move time
+  doesn't move its i-frames.
+- `take_hit()` turns the knight to face the blow and cancels the weapon hitbox. A stagger-0 hit (none
+  exist yet) wouldn't interrupt the current state.
+- `input_enabled` is off on the title and loadout screens and for 0.2 s after a weapon is chosen, so
+  the confirming press doesn't also attack.
+
+## Tests
+
+`tests/combat_test.gd` covers rolls and i-frames, the quickstep, the backstep, stamina, rally, the
+flask, critical hits, soft-lock and target switching. `_reset(distance, weapon, form, behind)` puts
+both fighters back in a known state before each check.
