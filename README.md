@@ -8,6 +8,8 @@ stamina, chargeable heavy attacks, a healing flask, and a poise meter that drops
 so you can land a critical hit. It has a title screen, pause and settings menus, synthesised sound
 effects, weapon trails and hit effects, and a whip that curls as it swings.
 
+It also plays online: up to four players against either boss, one hosting and the others joining by IP address.
+
 Working on it with Claude Code? See [CLAUDE.md](CLAUDE.md) for the workflow and the gotchas.
 
 ![Screenshots](docs/screenshots.png)
@@ -27,6 +29,30 @@ into the exe, tests, tools and asset sources left out). In the editor use Projec
 `godot --headless --export-release "Windows Desktop" build/windows/DarkbloodsoulsRing.exe`. Godot needs its
 4.7.2 export templates installed first (the editor offers to download them). `build/` is gitignored:
 builds go on GitHub releases, not in git.
+
+## Online co-op
+
+From the title choose **Online co-op**:
+- **Hosting:** enter a name and press **Host**. Friends join with your IP address and port 24680. On the
+  same network that just works. Over the internet, forward **UDP port 24680** on your router to your
+  computer, or all use a VPN such as Tailscale and join with its address. Windows asks to allow the game
+  through the firewall the first time you host.
+- **Joining:** enter the host's address and press **Join**.
+- **The lobby:** each player picks a weapon; the host picks the boss and starts the fight. Everyone gets a
+  cape colour (red, blue, green, gold) and a name tag over their knight.
+- **In the fight:**
+  - The boss has 75% more health for each extra knight.
+  - It goes after the nearest knight, favouring whoever has been hurting it.
+  - If you fall while a teammate fights on, you watch through their eyes. The fight is lost when everyone
+    is down.
+  - Only the host can start the next fight. Pausing doesn't stop the world.
+- **Feel:**
+  - Your own knight runs on your machine, so moving and dodging feel the same as offline, and whether
+    you're hit is decided on your screen, with your i-frames.
+  - Your hits on the boss count when they land on your screen.
+  - The host's machine runs the boss.
+  - Hit-stop is off online.
+  - Expect teammates and the boss to look a little behind on a slow connection.
 
 ## Controls
 
@@ -278,11 +304,14 @@ scripts/weapon_data.gd  the four trick weapons: both forms' movesets, reach, hit
 scripts/golem.gd        AI, attacks, poise and stagger, bone-attached hit/hurtboxes, death
 scripts/hunter.gd       the Fallen Hunter: player.gd driven by an AI, with a boss's flinches, poise, kneel and frenzy
 scripts/boss_data.gd    the bosses on the boss select screen and their scenes
+scripts/net.gd          online sessions: hosting, joining, the lobby's roster, starting a fight together (autoload "Net")
+scripts/knight_net.gd   a knight's link online: snapshots and moves to the other machines, replicas replaying them
+scripts/boss_net.gd     the boss's link online: the host's events and snapshots out, clients' hits in
 scripts/hitbox.gd       damaging volume: on for active frames, one hit per target, checks in-between positions on fast swings
 scripts/hurtbox.gd      hittable volume that forwards hits to its owner's take_hit()
 scripts/camera_rig.gd   orbit and lock-on camera with a spring arm
 scripts/hud.gd          bars (rally in orange), flasks, weapon, boss bar, reticle, banners
-scripts/menus.gd        title, boss select, loadout, pause, settings and controls screens
+scripts/menus.gd        title, boss select, loadout, online, lobby, pause, settings and controls screens
 scripts/main.gd         spawns the chosen boss; runs title → boss select → loadout → fight, pause and retries
 scripts/sfx.gd          plays sound effects, positional or flat, on the SFX bus (autoload "Sfx")
 scripts/fx.gd           hit bursts, the critical flash, quickstep mist, muzzle flash, bullet tracers
@@ -302,6 +331,7 @@ assets/golem/           golem.glb and its Blender script (plus render.py for pre
 assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, spires, rubble) and its Blender script
 assets/sfx/             the generated sound effects
 tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
+tools/net-test.sh       runs the online checks: a real host and client on this machine
 tests/                  headless combat test and screenshot scripts
 docs/                   one doc per area (how it works, directives, gotchas), for working on the code
 ```
@@ -314,7 +344,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 158 checks (add `-- hunter` to run only the Fallen Hunter's, in about a minute):
+The test runs 160 checks (add `-- hunter` to run only the Fallen Hunter's, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
@@ -348,6 +378,10 @@ The test runs 158 checks (add `-- hunter` to run only the Fallen Hunter's, in ab
   title, and only the first ending getting a banner.
 - **Everything else:** the flask, stamina rules, the golem's poise break and the critical hit, lock-on, one hit per attack,
   and death (which also clears the buff readout).
+
+`tools/net-test.sh` runs the online checks: a real host and client on this machine, over localhost, for each boss
+(about two minutes). They cover joining, loading in together, knights and moves replicating, hits judged on the
+right machine in both directions, a poise break and a critical hit across the network, the boss's death, and leaving.
 
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.

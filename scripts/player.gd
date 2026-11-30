@@ -28,6 +28,10 @@ signal buff_changed(skill_name: String, time_left: float)
 ## A press that can't be honoured for want of something: &"blood" (skill), &"bullets",
 ## &"gun_holstered" (two-handed form), &"flasks". The HUD flashes the matching readout.
 signal refused(reason: StringName)
+## Online: a move just started (an attack, a dodge, a drink...), with what a replica needs to
+## start the same move. KnightNet sends these from the knight's owner; apply_action() replays
+## them. Emitted on replicas too, where nobody sends them on.
+signal action_started(kind: StringName, data: Dictionary)
 
 enum State { MOVE, ROLL, BACKSTEP, QUICKSTEP, ATTACK, SHOOT, TRANSFORM, DRINK, CRITICAL, STAGGER, DEAD }
 
@@ -206,6 +210,20 @@ var _charging_done := false
 var _heavy_held := false
 var _swapped := false
 var _knockback := Vector3.ZERO
+## Online: this knight belongs to another machine. It's driven by what that machine sends:
+## its stick (net_move), its held buttons, its actions (apply_action) and its position
+## (apply_snapshot). It never takes hits here; its owner decides those.
+var net_puppet := false
+var net_move := Vector3.ZERO
+var net_heavy := false
+var net_sprint := false
+var _net_pos := Vector3.ZERO
+var _net_vel := Vector3.ZERO
+var _net_yaw := 0.0
+var _net_age := 0.0
+var _net_state := 0
+var _net_off_for := 0.0
+var _net_has := false
 var _stagger_len := 0.0
 var _stagger_anim := &"Hit"
 var _last_hit_token := -1
@@ -469,6 +487,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= gravity * delta
 	move_and_slide()
+	if net_puppet:
+		_net_correct(delta)
 
 	_update_head_look(delta)
 
@@ -483,6 +503,10 @@ func _physics_process(delta: float) -> void:
 # ------------------------------------------------------------------ input
 
 func _read_buttons(delta: float) -> void:
+	if net_puppet:
+		_heavy_held = net_heavy
+		_sprinting = net_sprint
+		return
 	if state == State.DEAD or not input_enabled:
 		_heavy_held = false
 		return
@@ -550,6 +574,8 @@ func _lacking(action: StringName) -> StringName:
 
 
 func _move_input() -> Vector3:
+	if net_puppet:
+		return net_move
 	if not input_enabled:
 		return Vector3.ZERO
 	var v := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -821,6 +847,7 @@ func _start_quickstep(dir: Vector3) -> void:
 	_play(StringName(_anim_prefix() + "Quickstep" + which))
 	Sfx.play(&"quickstep", self, -2.0)
 	Fx.burst(get_tree().current_scene, global_position + Vector3.UP * 0.6, &"mist")
+	action_started.emit(&"quickstep", {"dir": _move_dir, "yaw": model.rotation.y, "pos": global_position})
 
 
 func _state_quickstep(delta: float) -> void:
@@ -845,6 +872,7 @@ func _start_roll() -> void:
 	sword_hitbox.active = false
 	_enter(State.ROLL)
 	_play(&"Roll")
+	action_started.emit(&"roll", {"dir": _move_dir, "pos": global_position})
 
 
 func _state_roll(_delta: float) -> void:
@@ -863,6 +891,7 @@ func _start_backstep() -> void:
 	sword_hitbox.active = false
 	_enter(State.BACKSTEP)
 	_play(&"Backstep")
+	action_started.emit(&"backstep", {"yaw": model.rotation.y, "pos": global_position})
 
 
 func _state_backstep(_delta: float) -> void:
@@ -903,6 +932,37 @@ func _start_attack(m: Dictionary) -> void:
 	_anim_name = &""  # restart even if the last swing used the same animation
 	_enter(State.ATTACK)
 	_play(m.anim)
+	action_started.emit(&"attack", {"move": _move_key(m), "form": form_index, "yaw": model.rotation.y, "pos": global_position})
+
+
+## A name for a move of the current form, so another machine can find the same one.
+func _move_key(m: Dictionary) -> String:
+	var f := form_data()
+	for i in f.light.size():
+		if is_same(f.light[i], m):
+			return "light%d" % i
+	if is_same(f.heavy, m):
+		return "heavy"
+	if is_same(f.transform_attack, m):
+		return "transform_attack"
+	if is_same(skill_data(), m):
+		return "skill"
+	return ""
+
+
+func _move_from_key(key: String) -> Dictionary:
+	var f := form_data()
+	if key.begins_with("light"):
+		var light: Array = f.light
+		return light[clampi(key.substr(5).to_int(), 0, light.size() - 1)]
+	match key:
+		"heavy":
+			return f.heavy
+		"transform_attack":
+			return f.transform_attack
+		"skill":
+			return skill_data()
+	return {}
 
 
 func _state_attack(delta: float) -> void:
@@ -1017,6 +1077,7 @@ func _start_shoot() -> void:
 	_anim_name = &""
 	_enter(State.SHOOT)
 	_play(&"Shoot")
+	action_started.emit(&"shoot", {"yaw": model.rotation.y, "pos": global_position})
 
 
 func _state_shoot(delta: float) -> void:
@@ -1136,6 +1197,7 @@ func _start_transform() -> void:
 	_anim_name = &""
 	_enter(State.TRANSFORM)
 	_play(&"Transform")
+	action_started.emit(&"transform", {"form": form_index})
 
 
 ## Transforming and drinking: a slow walk, still facing the lock target.
@@ -1165,6 +1227,7 @@ func _start_drink() -> void:
 	_healed = false
 	_enter(State.DRINK)
 	_play(&"Drink")
+	action_started.emit(&"drink", {})
 
 
 func _state_drink(delta: float) -> void:
@@ -1192,13 +1255,16 @@ func _find_crit_target() -> Node3D:
 	return null
 
 
-func _start_critical(target: Node3D) -> void:
+## `notify`: tell the target (off on replicas: the attacker's own machine tells the boss).
+func _start_critical(target: Node3D, notify := true) -> void:
 	_crit_target = target
 	_crit_dealt = false
 	sword_hitbox.active = false
-	target.begin_critical()
+	if notify:
+		target.begin_critical()
 	_enter(State.CRITICAL)
 	_play(&"Critical")
+	action_started.emit(&"critical", {"target": String(target.name), "pos": global_position})
 
 
 func _state_critical(delta: float) -> void:
@@ -1213,7 +1279,8 @@ func _state_critical(delta: float) -> void:
 	_sync(&"Critical", [critical_hit_at, critical_time], [0.433, 1.3])
 	if not _crit_dealt and state_time >= critical_hit_at:
 		_crit_dealt = true
-		_crit_target.receive_critical(critical_damage)
+		if not net_puppet:
+			_crit_target.receive_critical(critical_damage)
 		_rally_from(critical_damage, 1.0)
 		_gain_blood(blood_per_critical)
 		Sfx.play(&"critical", self, 2.0)
@@ -1221,7 +1288,8 @@ func _state_critical(delta: float) -> void:
 		Game.hit_stop(0.12)
 		Game.shake(0.5)
 	if state_time >= critical_time:
-		_crit_target.end_critical()
+		if not net_puppet:
+			_crit_target.end_critical()
 		_enter(State.MOVE)
 
 
@@ -1299,6 +1367,8 @@ func is_invulnerable() -> bool:
 
 ## Called by a Hurtbox. Returns false when the hit doesn't count (i-frames, same attack).
 func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
+	if net_puppet:
+		return false  # its owner's machine decides its hits
 	if is_invulnerable():
 		return false
 	if hitbox.token != 0 and hitbox.token == _last_hit_token:
@@ -1324,6 +1394,7 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	Fx.burst(get_tree().current_scene, global_position + Vector3(0, 1.2, 0) - away * 0.2, &"blood", away + Vector3.UP)
 	Game.hit_stop(0.08)
 	Game.shake(0.45 if hitbox.stagger >= 2 else 0.25)
+	action_started.emit(&"hurt", {"away": away, "heavy": hitbox.stagger >= 2})
 
 	if health <= 0.0:
 		_die()
@@ -1339,6 +1410,7 @@ func _stagger(duration: float, anim_name: StringName) -> void:
 	_stagger_anim = anim_name
 	_anim_name = &""  # replay even if it's the same reaction
 	_enter(State.STAGGER)
+	action_started.emit(&"stagger", {"len": duration, "anim": anim_name, "knock": _knockback, "yaw": model.rotation.y})
 
 
 func _die() -> void:
@@ -1351,6 +1423,7 @@ func _die() -> void:
 	sword_hitbox.active = false
 	_enter(State.DEAD)
 	_play(&"Death")
+	action_started.emit(&"die", {})
 	died.emit()
 
 
@@ -1448,3 +1521,164 @@ func on_shot(_shooter: Node3D, distance: float) -> void:
 	sword_hitbox.active = false
 	_fit_hitbox(1.0)
 	_stagger(shot_stagger_time, &"Hit")
+
+
+# ------------------------------------------------------------------ online (see docs/online.md)
+
+## Make this knight a replica of one on another machine. `hits_players`: its blows still land
+## on knights here (the Fallen Hunter's do; another player's are reported by their own
+## machine instead, so here they're only for show).
+func make_puppet(hits_players: bool) -> void:
+	net_puppet = true
+	input_enabled = false
+	if not hits_players:
+		set_target_mask(0)
+
+
+func set_target_mask(mask: int) -> void:
+	target_mask = mask
+	if sword_hitbox:
+		sword_hitbox.collision_mask = mask
+
+
+## What a replica needs each tick: where it is and how it's moving, its stick and buttons,
+## its state, health, weapon and lock.
+func net_snapshot() -> Dictionary:
+	return {"p": global_position, "v": velocity, "y": model.rotation.y, "m": _move_input(), "s": state,
+		"h": health, "mh": max_health, "f": form_index, "w": weapon, "hh": _heavy_held, "sp": _sprinting,
+		"b": bullets, "fl": flasks, "l": String(lock_target.name) if lock_target else ""}
+
+
+func apply_snapshot(d: Dictionary) -> void:
+	_net_pos = d.p
+	_net_vel = d.v
+	_net_yaw = d.y
+	_net_state = d.s
+	_net_age = 0.0
+	if not _net_has:
+		_net_has = true
+		global_position = d.p
+		model.rotation.y = d.y
+		reset_physics_interpolation()
+	net_move = d.m
+	net_heavy = d.hh
+	net_sprint = d.sp
+	bullets = d.b
+	flasks = d.fl
+	if not is_equal_approx(health, d.h) or not is_equal_approx(max_health, d.mh):
+		max_health = d.mh
+		health = d.h
+		health_changed.emit(health, max_health)
+	if state == State.MOVE:
+		if StringName(d.w) != weapon:
+			equip(StringName(d.w))
+		if int(d.f) != form_index:
+			_set_form(int(d.f))
+	var lock_name: String = d.l
+	var want: Node3D = get_parent().get_node_or_null(lock_name) as Node3D if lock_name != "" else null
+	if want != lock_target:
+		_set_lock(want)
+
+
+## Replay a move its owner just started (see action_started).
+func apply_action(kind: StringName, d: Dictionary) -> void:
+	if state == State.DEAD:
+		return
+	if d.has("pos") and global_position.distance_to(d.pos) > 0.6:
+		global_position = d.pos
+		reset_physics_interpolation()
+	match kind:
+		&"attack":
+			if int(d.form) != form_index:
+				_set_form(int(d.form))
+				Sfx.play(&"transform", self)
+			var m := _move_from_key(String(d.move))
+			if m.is_empty():
+				return
+			_start_attack(m)
+			model.rotation.y = d.yaw
+		&"roll":
+			net_move = d.dir
+			_start_roll()
+		&"backstep":
+			model.rotation.y = d.yaw
+			_start_backstep()
+		&"quickstep":
+			model.rotation.y = d.yaw
+			_start_quickstep(d.dir)
+		&"shoot":
+			_start_shoot()
+			model.rotation.y = d.yaw
+		&"transform":
+			_start_transform()
+		&"drink":
+			_start_drink()
+		&"critical":
+			var t := get_parent().get_node_or_null(String(d.target)) as Node3D
+			if t:
+				_start_critical(t, false)
+		&"stagger":
+			_knockback = d.knock
+			model.rotation.y = d.yaw
+			_stagger(d.len, d.anim)
+		&"hurt":
+			Sfx.play(&"player_hurt", self)
+			if d.heavy:
+				Sfx.play(&"knockdown", self, -2.0)
+			Fx.burst(get_tree().current_scene, global_position + Vector3(0, 1.2, 0) - d.away * 0.2, &"blood", d.away + Vector3.UP)
+		&"die":
+			_die()
+
+
+## Ease a replica toward where its owner says it is (and snap if it's far off), and catch up
+## with an ending it missed.
+func _net_correct(delta: float) -> void:
+	if not _net_has:
+		return
+	_net_age += delta
+	var want := _net_pos + _net_vel * minf(_net_age, 0.25)
+	var err := want - global_position
+	if err.length() > 2.5:
+		global_position = want
+		reset_physics_interpolation()
+	else:
+		global_position += err * minf(1.0, 12.0 * delta)
+	if state == State.MOVE:
+		model.rotation.y = lerp_angle(model.rotation.y, _net_yaw, minf(1.0, 12.0 * delta))
+	if _net_state == State.MOVE and state != State.MOVE and state != State.DEAD:
+		_net_off_for += delta
+		if _net_off_for > 0.5:
+			_net_off_for = 0.0
+			sword_hitbox.active = false
+			_enter(State.MOVE)
+	else:
+		_net_off_for = 0.0
+	if _net_state == State.DEAD and state != State.DEAD:
+		_die()
+
+
+## Online, each knight's cape takes its slot's colour.
+func set_cloth_colour(c: Color) -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var base: Material = mi.mesh.surface_get_material(i)
+			var m := mi.get_surface_override_material(i) as StandardMaterial3D
+			if base and m and base.resource_name == "Cloth":
+				m.vertex_color_use_as_albedo = false
+				m.albedo_color = c
+
+
+## A name over a teammate's head, in their colour; seen through walls so you can find them.
+func show_name_tag(text: String, c: Color) -> void:
+	var tag := Label3D.new()
+	tag.name = "NameTag"
+	tag.text = text
+	tag.position = Vector3(0, 2.2, 0)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.fixed_size = true
+	tag.pixel_size = 0.0016
+	tag.font_size = 30
+	tag.outline_size = 8
+	tag.modulate = c.lightened(0.45)
+	add_child(tag)

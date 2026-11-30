@@ -11,6 +11,12 @@ extends Node3D
 ## machine controls). The boss picks its targets from that list, and its health scales with
 ## its length. The fight is lost when every knight is down and won when the boss falls; a
 ## knight who falls while others fight on watches through a teammate's camera.
+##
+## Online (Net.active), the title's Online co-op button leads to hosting or joining and a
+## lobby; when the host starts, every machine reloads into the fight, builds a knight for
+## each player in the roster (its own is `player`, renamed Knight_<peer id>; the others are
+## replicas), links them and the boss (KnightNet, BossNet), and waits for everyone before
+## the fight begins. Retrying is the host's call. See docs/online.md.
 
 enum Phase { TITLE, LOADOUT, FIGHT, OVER }
 
@@ -19,6 +25,8 @@ enum Phase { TITLE, LOADOUT, FIGHT, OVER }
 
 var phase := Phase.FIGHT
 var _can_retry := false
+## This arena was built for an online fight (not just the menus with a lobby open).
+var _online_fight := false
 
 @onready var hud = $HUD
 @onready var menus = $Menus
@@ -37,10 +45,17 @@ func _ready() -> void:
 	boss = _spawn_boss()
 	players = [player]
 	Game.local_player = player
+	var online_fight := Net.active and Net.in_fight
+	_online_fight = online_fight
+	if online_fight:
+		_setup_online()
 	_bind_party()
 	hud.bind_boss(boss)
+	hud.bind_party(players)
 	hud.retry_ready.connect(func() -> void: _can_retry = true)
 	boss.died.connect(func() -> void: _end_fight(true))
+	Net.session_ended.connect(_on_session_ended)
+	Net.roster_changed.connect(_on_roster_changed)
 	menus.start_pressed.connect(_to_boss_select)
 	menus.boss_chosen.connect(_on_boss_chosen)
 	menus.loadout_chosen.connect(_on_loadout_chosen)
@@ -48,6 +63,16 @@ func _ready() -> void:
 	menus.restart_pressed.connect(_restart.bind(true))
 	menus.quit_to_title_pressed.connect(_restart.bind(false))
 	menus.title_requested.connect(_restart.bind(false))
+	menus.online_pressed.connect(func() -> void: menus.show_online())
+	menus.host_requested.connect(_on_host_requested)
+	menus.join_requested.connect(_on_join_requested)
+	menus.lobby_weapon_pressed.connect(func() -> void: menus.show_loadout(Game.weapon_index))
+	menus.lobby_boss_pressed.connect(_on_lobby_boss)
+	menus.lobby_start_pressed.connect(func() -> void: Net.start_fight())
+	menus.lobby_leave_pressed.connect(func() -> void: Net.leave())
+	if online_fight:
+		_wait_for_everyone()
+		return
 	if not start_menus:
 		_begin_fight()
 		return
@@ -62,10 +87,15 @@ func _ready() -> void:
 		hud.visible = false
 		camera_rig.cinematic = true
 		menus.show_title()
+		if Game.notice != "":
+			menus.show_notice(Game.notice)
+			Game.notice = ""
 
 
 ## Extra boss health per knight beyond the first.
 const BOSS_HEALTH_PER_KNIGHT := 0.75
+## Where each online slot's knight starts (slot 0 is the host, where the single player stands).
+const SLOT_POSITIONS: Array[Vector3] = [Vector3(0, 0, 9), Vector3(2.4, 0, 9.6), Vector3(-2.4, 0, 9.6), Vector3(0, 0, 11)]
 
 ## Swap the golem for the chosen boss, standing where it stood and facing the player.
 func _spawn_boss() -> Node3D:
@@ -151,6 +181,10 @@ func _to_loadout() -> void:
 
 
 func _on_loadout_chosen(index: int) -> void:
+	if Net.active and not Net.in_fight:
+		Net.set_weapon(index)  # a pick in the lobby
+		menus.show_lobby()
+		return
 	Game.weapon_index = index
 	Game.skip_title = true
 	player.equip(WeaponData.ORDER[index])
@@ -165,27 +199,40 @@ func _begin_fight() -> void:
 	phase = Phase.FIGHT
 	hud.visible = true
 	camera_rig.cinematic = false
-	boss.ai_enabled = true
+	boss.ai_enabled = not boss.net_puppet  # a replica follows the host's boss
 	player.input_enabled = true
 	_set_mouse(true)
 
 
 ## Works after the fight has ended too, so there's a way to the title or out of the game.
+## Online the world can't stop: the menu opens, and your knight stands still while it's up.
 func pause() -> void:
-	if phase not in [Phase.FIGHT, Phase.OVER] or get_tree().paused:
+	if phase not in [Phase.FIGHT, Phase.OVER] or get_tree().paused or menus.is_open():
 		return
-	get_tree().paused = true
+	if Net.active:
+		player.input_enabled = false
+	else:
+		get_tree().paused = true
 	_set_mouse(false)
-	menus.show_pause()
+	menus.show_pause(Net.active, Net.is_host())
 
 
 func resume() -> void:
 	menus.hide_all()
 	get_tree().paused = false
+	if Net.active and phase == Phase.FIGHT:
+		player.input_enabled = true
 	_set_mouse(true)
 
 
 func _restart(to_loadout: bool) -> void:
+	if Net.active:
+		if to_loadout and Net.is_host():
+			Net.start_fight()  # everyone again
+			return
+		if not to_loadout:
+			Net.leave()  # quitting to the title leaves the session (session_ended reloads)
+		return
 	Game.skip_title = to_loadout
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -200,7 +247,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and phase in [Phase.FIGHT, Phase.OVER]:
 		pause()
 		get_viewport().set_input_as_handled()
-	elif _can_retry and (event.is_action_pressed("attack") or event.is_action_pressed("roll")):
+	elif _can_retry and (event.is_action_pressed("attack") or event.is_action_pressed("roll")) and not menus.is_open():
 		_restart(true)
 
 
@@ -208,3 +255,101 @@ func _notification(what: int) -> void:
 	# alt-tabbing away mid-fight pauses
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and phase in [Phase.FIGHT, Phase.OVER] and DisplayServer.get_name() != "headless":
 		pause()
+
+
+# ------------------------------------------------------------------ online (see docs/online.md)
+
+## Build the party from the roster: this machine's knight and a replica of everyone else's,
+## each in its slot's place and colour, all linked; and link the boss.
+func _setup_online() -> void:
+	var me := Net.my_id()
+	for id in _sorted_ids():
+		var k: Player = player
+		if id != me:
+			k = load("res://scenes/player.tscn").instantiate()
+			k.input_enabled = false
+			add_child(k)
+			players.append(k)
+		k.name = "Knight_%d" % id
+		var slot := Net.slot_of(id)
+		k.equip(WeaponData.ORDER[clampi(int(Net.roster[id].weapon), 0, WeaponData.ORDER.size() - 1)])
+		k.global_position = SLOT_POSITIONS[slot % SLOT_POSITIONS.size()]
+		k.model.rotation.y = 0.0
+		k.reset_physics_interpolation()
+		k.set_cloth_colour(Net.SLOT_COLOURS[slot % Net.SLOT_COLOURS.size()])
+		if id != me:
+			k.show_name_tag(Net.name_of(id), Net.SLOT_COLOURS[slot % Net.SLOT_COLOURS.size()])
+		KnightNet.new().setup(k, id)
+	camera_rig.global_position = player.global_position + Vector3.UP * camera_rig.follow_height
+	BossNet.new().setup(boss)
+	if boss is Hunter:
+		KnightNet.new().setup(boss, 1)
+
+
+func _sorted_ids() -> Array:
+	var ids := Net.roster.keys()
+	ids.sort()
+	return ids
+
+
+## Hold everything until every machine has built the arena, then fight.
+func _wait_for_everyone() -> void:
+	phase = Phase.LOADOUT
+	player.input_enabled = false
+	boss.ai_enabled = false
+	hud.visible = true
+	hud.show_waiting(true)
+	hud.set_prompt("Attack or roll to fight again  ·  Pause for the menu" if Net.is_host()
+		else "Waiting for the host to start again  ·  Pause for the menu")
+	Net.all_loaded.connect(func() -> void:
+		hud.show_waiting(false)
+		_begin_fight(), CONNECT_ONE_SHOT)
+	Net.report_loaded()
+
+
+## Someone left mid-fight: their knight goes (and the boss rescales and retargets).
+func _on_roster_changed() -> void:
+	if Net.in_fight:
+		for k in players.duplicate():
+			var id := String(k.name).trim_prefix("Knight_").to_int()
+			if k != player and not Net.roster.has(id):
+				players.erase(k)
+				hud.unbind_knight(k)
+				k.queue_free()
+		_bind_party()
+	elif menus.current() in [&"online", &"lobby"] and Net.roster.has(Net.my_id()):
+		menus.show_lobby()
+
+
+func _on_host_requested(knight_name: String, port: int) -> void:
+	Net.my_name = knight_name
+	var err := Net.host(port)
+	if err != OK:
+		menus.set_online_status("Couldn't host on port %d (%s)." % [port, error_string(err)])
+		return
+	menus.show_lobby()
+
+
+func _on_join_requested(knight_name: String, address: String, port: int) -> void:
+	Net.my_name = knight_name
+	var err := Net.join(address, port)
+	menus.set_online_status("Connecting to %s:%d..." % [address, port] if err == OK
+		else "Couldn't connect to %s:%d (%s)." % [address, port, error_string(err)])
+
+
+func _on_lobby_boss() -> void:
+	var i := (BossData.index_of(Net.boss_id) + 1) % BossData.ORDER.size()
+	Net.set_boss(BossData.ORDER[i])
+
+
+## The session is over (you left, the host left, or the connection failed). From a fight,
+## back to the title with the reason; from the menus, back to the online screen.
+func _on_session_ended(reason: String) -> void:
+	if _online_fight:
+		Game.notice = reason
+		Game.skip_title = false
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	else:
+		menus.show_online()
+		menus.set_online_status(reason)

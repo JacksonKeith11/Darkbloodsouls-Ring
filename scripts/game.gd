@@ -28,6 +28,8 @@ var boss_id := &"golem"
 var felled := {}
 ## The knight this machine controls (shakes and sounds are judged from it).
 var local_player: Node3D
+## A message for the title screen after a reload (e.g. why an online session ended).
+var notice := ""
 ## After the first fight starts, a retry goes straight to the loadout instead of the title.
 var skip_title := false
 var _hitstop_token := 0
@@ -100,6 +102,8 @@ func apply_settings() -> void:
 
 ## Freeze the game for a moment so hits land with weight.
 func hit_stop(duration: float, scale := 0.05) -> void:
+	if Net.active:
+		return  # online every machine keeps the same clock
 	_hitstop_token += 1
 	var token := _hitstop_token
 	Engine.time_scale = scale

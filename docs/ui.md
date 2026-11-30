@@ -17,6 +17,8 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
 - **`main.gd` holds the phase** (TITLE, LOADOUT, FIGHT, OVER) and listens to the menus' signals.
 - **Reloading:** retry, restart and quit to title all call `reload_current_scene()`. `Game.skip_title`
   decides whether the reload opens on the title or the loadout. `Game.weapon_index` keeps the last pick.
+- **Online:** Online co-op on the title leads to the online screen (name, address, port, Host or Join),
+  then the lobby. The flow from there is in [online.md](online.md).
 - **The party:** `players` holds every knight; `player` is the one this machine controls
   (`Game.local_player`).
   - `_bind_party()` hands the list to the boss and scales its health: +75% per extra knight. Call it

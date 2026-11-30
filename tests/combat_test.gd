@@ -737,6 +737,19 @@ func _ready() -> void:
 	_check(menus.current() == &"pause", "back from settings returns to the pause menu")
 	m2.resume()
 	_check(not get_tree().paused and not menus.is_open(), "resume closes it")
+	# --- the online menus: host from the title, see yourself in the lobby, leave
+	menus.hide_all()
+	menus.show_title()
+	menus.online_pressed.emit()
+	await _frames(2)
+	var at_online: bool = menus.current() == &"online"
+	m2._on_host_requested("Tester", 24790)
+	await _frames(5)
+	_check(at_online and Net.active and Net.is_host() and menus.current() == &"lobby" and Net.roster.size() == 1,
+		"Online co-op leads to hosting and a lobby with you in it")
+	menus.lobby_leave_pressed.emit()
+	await _frames(5)
+	_check(not Net.active and menus.current() == &"online", "leaving the lobby ends the session and returns to the online screen")
 
 	m2.queue_free()
 	await _frames(2)

@@ -104,6 +104,8 @@ var _seen_swing := -1
 var _phase_pending := false
 var _threat := {}
 var _retarget_left := 0.0
+## Online: the link to the host's Hunter (boss_net.gd). Its moves travel by its KnightNet.
+var net: BossNet
 var _frenzy_move: Dictionary
 var _flash_mat: StandardMaterial3D
 var _flash_tween: Tween
@@ -185,13 +187,35 @@ func _tell() -> void:
 
 # ------------------------------------------------------------------ the AI's "controls"
 
-func _read_buttons(_delta: float) -> void:
+func _read_buttons(delta: float) -> void:
+	if net_puppet:
+		super._read_buttons(delta)
+		return
 	_heavy_held = _clock < _hold_heavy_until
 	_sprinting = _awake and _mode == &"approach" and _distance() > 6.0 and stamina > 30.0
 
 
 func _move_input() -> Vector3:
+	if net_puppet:
+		return net_move
 	return _ai_move if _awake and state != State.DEAD else Vector3.ZERO
+
+
+func _move_key(m: Dictionary) -> String:
+	return "frenzy" if is_same(m, _frenzy_move) else super._move_key(m)
+
+
+func _move_from_key(key: String) -> Dictionary:
+	return _frenzy_move if key == "frenzy" else super._move_from_key(key)
+
+
+## A replica kneels through _break_poise (so it can be critically hit here too).
+func apply_action(kind: StringName, d: Dictionary) -> void:
+	if kind == &"stagger" and StringName(d.anim) == &"Kneel":
+		if not _kneeling:
+			_break_poise()
+		return
+	super.apply_action(kind, d)
 
 
 ## Only the player can be critically hit... and the player can't be.
@@ -463,12 +487,33 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	if hitbox.token != 0 and hitbox.token == _last_hit_token:
 		return false
 	_last_hit_token = hitbox.token
-	var damage := minf(hitbox.damage * hurt.damage_multiplier, health)
-	if hitbox.source is Player:
-		_threat[hitbox.source] = float(_threat.get(hitbox.source, 0.0)) + damage
+	var damage := hitbox.damage * hurt.damage_multiplier
+	var poise_damage := hitbox.poise_damage * hurt.damage_multiplier
+	if net_puppet:
+		# a replica: show the hit, and let the host's Hunter take it
+		_flash()
+		Sfx.play(&"player_hurt", self, -3.0)
+		net.forward_hit(damage, poise_damage, hitbox.stagger, hitbox.token, hitbox.global_position, String(hitbox.source.name) if hitbox.source else "")
+		return true
+	_apply_hit(damage, poise_damage, hitbox.stagger, hitbox.global_position, hitbox.source)
+	return true
+
+
+## (Host) a hit a client's knight landed on its replica.
+func net_hit(damage: float, poise_damage: float, stagger: int, token: int, from: Vector3, source: Node) -> void:
+	if state == State.DEAD or is_invulnerable() or (token != 0 and token == _last_hit_token):
+		return
+	_last_hit_token = token
+	_apply_hit(damage, poise_damage, stagger, from, source)
+
+
+func _apply_hit(raw_damage: float, poise_damage: float, stagger: int, from: Vector3, source: Node) -> void:
+	var damage := minf(raw_damage, health)
+	if source is Player:
+		_threat[source] = float(_threat.get(source, 0.0)) + damage
 	health -= damage
 	health_changed.emit(health, max_health)
-	var away := global_position - hitbox.global_position
+	var away := global_position - from
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.01 else -_facing()
 	_flash()
@@ -478,18 +523,18 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	Game.shake(0.12)
 	if health <= 0.0:
 		_die()
-		return true
+		return
 	if phase == 1 and health <= max_health * phase_two_at:
 		_phase_pending = true
 	if _kneeling:
-		return true
-	poise -= hitbox.poise_damage * hurt.damage_multiplier
+		return
+	poise -= poise_damage
 	_poise_wait = poise_regen_delay
 	if poise <= 0.0:
 		_break_poise()
-		return true
+		return
 	var armoured := state == State.ATTACK and (float(_move.cost) >= 20.0 or _move.has("skill"))
-	if hitbox.stagger >= 1 and not armoured:
+	if stagger >= 1 and not armoured:
 		while not _flinches.is_empty() and _clock - _flinches[0] > flinch_window:
 			_flinches.pop_front()
 		if _flinches.size() >= 2:
@@ -503,7 +548,6 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 			sword_hitbox.active = false
 			_fit_hitbox(1.0)
 			_stagger(flinch_time, &"Hit")
-	return true
 
 
 func _tick_poise(delta: float) -> void:
@@ -525,6 +569,9 @@ func in_parry_window() -> bool:
 
 ## Shot by the player. In a parry window, from close enough, it's knocked to its knee.
 func on_shot(_shooter: Node3D, distance: float) -> void:
+	if net_puppet:
+		net.forward_shot(distance)  # the host decides whether it parried
+		return
 	if state == State.DEAD or distance > parry_range or not in_parry_window():
 		return
 	Sfx.play(&"parry", self, 2.0, 0.0)
@@ -577,10 +624,19 @@ func get_crit_point() -> Vector3:
 func begin_critical() -> void:
 	_crit_taken = true
 	_in_critical = true
+	if net_puppet:
+		net.forward_critical(&"begin")
+	elif net:
+		net.broadcast_critical(true)
 
 
 func receive_critical(damage: float) -> void:
 	if state == State.DEAD:
+		return
+	if net_puppet:
+		_flash()
+		Sfx.play(&"player_hurt", self, 2.0)
+		net.forward_critical(&"damage", damage)
 		return
 	health = maxf(health - damage, 0.0)
 	health_changed.emit(health, max_health)
@@ -594,9 +650,49 @@ func receive_critical(damage: float) -> void:
 
 ## The critical hit is over: it gets back up.
 func end_critical() -> void:
+	_release_critical()
+	if net_puppet:
+		net.forward_critical(&"end")
+	elif net:
+		net.broadcast_critical(false)
+
+
+func _release_critical() -> void:
 	_in_critical = false
 	if _kneeling:
 		state_time = maxf(state_time, kneel_hold)
+
+
+# ------------------------------------------------------------------ online (see docs/online.md)
+
+## A replica of the host's Hunter: no AI here; its blows still land on this machine's knight.
+func make_puppet(hits_players := true) -> void:
+	super.make_puppet(hits_players)
+	ai_enabled = false
+
+
+func net_awaken() -> void:
+	if not _awake:
+		_awake = true
+		Sfx.play(&"transform", self, -2.0)
+		awakened.emit()
+
+
+func net_phase(n: int) -> void:
+	if n == phase:
+		return
+	phase = n
+	_visor_colour = Color(1.0, 0.3, 0.12)
+	_visor_energy = 1.6
+	phase_changed.emit(n)
+
+
+func net_critical(begin: bool) -> void:
+	if begin:
+		_crit_taken = true
+		_in_critical = true
+	else:
+		_release_critical()
 
 
 func _flash() -> void:

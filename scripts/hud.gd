@@ -40,6 +40,11 @@ var _boss_hp := 0.0
 var _boss_max := 0.0
 var _boss_dealt := 0.0
 var _boss_dealt_left := 0.0
+## Online: each teammate's name and health, under your own readouts.
+var _team := {}  # knight -> {"label": Label, "bar": StatBar}
+var _team_box: VBoxContainer
+var waiting: Label
+var watching: Label
 
 
 func _ready() -> void:
@@ -143,6 +148,20 @@ func _ready() -> void:
 	prompt.visible = false
 	root.add_child(prompt)
 
+	_team_box = VBoxContainer.new()
+	_team_box.position = Vector2(36, 180)
+	_team_box.add_theme_constant_override("separation", 4)
+	_team_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_team_box)
+	waiting = _label("Waiting for everyone to arrive...", 26, Color(0.95, 0.9, 0.8), _serif)
+	waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	waiting.visible = false
+	root.add_child(waiting)
+	watching = _label("", 18, Color(0.85, 0.82, 0.75, 0.85))
+	watching.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	watching.visible = false
+	root.add_child(watching)
+
 
 	player.health_changed.connect(hp_bar.set_values)
 	_player_hp = player.health
@@ -177,6 +196,40 @@ func bind_boss(b: Node3D) -> void:
 	b.health_changed.connect(_on_boss_health)
 	b.awakened.connect(_on_boss_awake)
 	b.phase_changed.connect(_on_boss_phase)
+
+
+## Online: a name and a health bar for each teammate (everyone but `player`).
+func bind_party(knights: Array[Player]) -> void:
+	for k in knights:
+		if k == player or _team.has(k):
+			continue
+		var id := String(k.name).trim_prefix("Knight_").to_int()
+		var colour: Color = Net.SLOT_COLOURS[Net.slot_of(id) % Net.SLOT_COLOURS.size()].lightened(0.5)
+		var l := _label(Net.name_of(id), 15, colour)
+		_team_box.add_child(l)
+		var bar := StatBar.new()
+		bar.custom_minimum_size = Vector2(180, 8)
+		bar.set_values(k.health, k.max_health)
+		_team_box.add_child(bar)
+		k.health_changed.connect(bar.set_values)
+		k.died.connect(func() -> void: l.text = Net.name_of(id) + "  (fallen)")
+		_team[k] = {"label": l, "bar": bar}
+
+
+func unbind_knight(k: Player) -> void:
+	if _team.has(k):
+		_team[k].label.queue_free()
+		_team[k].bar.queue_free()
+		_team.erase(k)
+
+
+func show_waiting(on: bool) -> void:
+	waiting.visible = on
+
+
+## What the end-of-fight prompt says (online, only the host can start again).
+func set_prompt(text: String) -> void:
+	prompt.text = text
 
 
 func _label(text: String, size: int, color: Color, font: Font = null) -> Label:
@@ -264,11 +317,20 @@ func _layout() -> void:
 	boss_damage.size = Vector2(200, 26)
 	boss_title.position = Vector2(0, vp.y * 0.3)
 	boss_title.size = Vector2(vp.x, 80)
+	waiting.position = Vector2(0, vp.y * 0.42)
+	waiting.size = Vector2(vp.x, 40)
+	watching.position = Vector2(0, vp.y - 150.0)
+	watching.size = Vector2(vp.x, 26)
 
 
 func _process(delta: float) -> void:
 	reticle.queue_redraw()
 	_clock += delta
+	# fallen while teammates fight on: say whose eyes you're watching through
+	var watched: Node3D = camera_rig.player if camera_rig else null
+	watching.visible = watched != null and watched != player and not _outcome_shown
+	if watching.visible:
+		watching.text = "You have fallen. Watching " + Net.name_of(String(watched.name).trim_prefix("Knight_").to_int())
 	# low on health: a slow red pulse at the edges; a hit: a quick flash
 	var frac := player.health / maxf(player.max_health, 1.0)
 	var low := clampf((0.4 - frac) / 0.25, 0.0, 1.0) if player.is_alive() else 0.0  # full strength at 15%

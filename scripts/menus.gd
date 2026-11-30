@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Every menu screen: title, boss select, loadout (weapon picker), pause, settings and controls.
+## Every menu screen: title, boss select, loadout (weapon picker), online (host or join),
+## the co-op lobby, pause, settings and controls.
 ## Works with mouse, keyboard and gamepad (focus moves with the arrows / D-pad / W-S,
 ## Enter / Space / A confirms, Esc / B goes back). Keeps running while the game is paused.
 ## main.gd listens to the signals and drives the flow.
@@ -12,6 +13,13 @@ signal restart_pressed
 signal quit_to_title_pressed
 ## Back from the boss select when it was opened straight after a fight (no title behind it).
 signal title_requested
+signal online_pressed
+signal host_requested(knight_name: String, port: int)
+signal join_requested(knight_name: String, address: String, port: int)
+signal lobby_weapon_pressed
+signal lobby_boss_pressed
+signal lobby_start_pressed
+signal lobby_leave_pressed
 
 const INK := Color(0.9, 0.86, 0.78)
 const GOLD := Color(0.88, 0.7, 0.4)
@@ -22,6 +30,17 @@ var _current := &""
 var _history: Array[StringName] = []
 var _loadout_buttons: Array[Button] = []
 var _boss_buttons: Array[Button] = []
+var _notice: Label
+var _name_edit: LineEdit
+var _address_edit: LineEdit
+var _port_edit: LineEdit
+var _online_status: Label
+var _lobby_status: Label
+var _lobby_list: VBoxContainer
+var _lobby_weapon: Button
+var _lobby_boss: Button
+var _lobby_start: Button
+var _restart_button: Button
 var _back_allowed := {}
 
 
@@ -34,6 +53,8 @@ func _ready() -> void:
 	_build_pause()
 	_build_settings()
 	_build_controls()
+	_build_online()
+	_build_lobby()
 	hide_all()
 
 
@@ -72,6 +93,9 @@ func back() -> void:
 	if _current == &"pause":
 		resume_pressed.emit()
 		return
+	if _current == &"lobby":
+		lobby_leave_pressed.emit()
+		return
 	if _history.is_empty():
 		# a retry (or a new boss) opens the loadout with nothing behind it: back goes to the
 		# boss select, and from there to the title
@@ -100,9 +124,60 @@ func show_loadout(selected: int) -> void:
 	_loadout_buttons[clampi(selected, 0, _loadout_buttons.size() - 1)].grab_focus()
 
 
-func show_pause() -> void:
+## Online, only the host can restart (for everyone), and quitting to the title leaves the session.
+func show_pause(online := false, host := false) -> void:
+	_restart_button.visible = not online or host
+	_restart_button.text = "Restart fight for everyone" if online else "Restart fight"
 	_history.clear()
 	show_screen(&"pause", false)
+
+
+## A message on the title screen (why an online session ended), fading after a few seconds.
+func show_notice(text: String) -> void:
+	_notice.text = text
+	_notice.modulate.a = 1.0
+	var t := _notice.create_tween()
+	t.tween_interval(5.0)
+	t.tween_property(_notice, "modulate:a", 0.0, 1.0)
+
+
+func show_online() -> void:
+	_online_status.text = ""
+	show_screen(&"online", _current == &"title")
+
+
+func set_online_status(text: String) -> void:
+	_online_status.text = text
+
+
+## The lobby, filled in from Net: everyone's name and weapon, the boss, and (for the host) Start.
+func show_lobby() -> void:
+	refresh_lobby()
+	if _current != &"lobby":
+		show_screen(&"lobby", false)
+		_history = [&"title"]
+
+
+func refresh_lobby() -> void:
+	for c in _lobby_list.get_children():
+		c.queue_free()
+	var ids := Net.roster.keys()
+	ids.sort()
+	for id in ids:
+		var r: Dictionary = Net.roster[id]
+		var w: Dictionary = WeaponData.WEAPONS[WeaponData.ORDER[clampi(int(r.weapon), 0, WeaponData.ORDER.size() - 1)]]
+		var you := "  (you)" if id == Net.my_id() else ""
+		var host := "  · host" if id == 1 else ""
+		var l := _text("%s%s%s   —   %s" % [r.name, you, host, w.name], 19, Net.SLOT_COLOURS[int(r.slot) % 4].lightened(0.5))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_lobby_list.add_child(l)
+	var mine: Dictionary = Net.roster.get(Net.my_id(), {"weapon": Game.weapon_index})
+	_lobby_weapon.text = "Weapon: " + WeaponData.WEAPONS[WeaponData.ORDER[clampi(int(mine.weapon), 0, WeaponData.ORDER.size() - 1)]].name
+	_lobby_boss.text = "Boss: " + BossData.BOSSES[Net.boss_id].name
+	_lobby_boss.disabled = not Net.is_host()
+	_lobby_start.visible = Net.is_host()
+	_lobby_status.text = ("Hosting on port %d. Friends join with this computer's IP address." % Net.PORT) if Net.is_host() \
+		else "Connected. Waiting for the host to start the fight."
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -219,9 +294,12 @@ func _build_title() -> void:
 	col.add_child(_text("A soulslike boss fight", 22, GOLD))
 	col.add_child(_text(" ", 10))
 	_button(col, "Fight", func() -> void: start_pressed.emit())
+	_button(col, "Online co-op", func() -> void: online_pressed.emit())
 	_button(col, "Settings", func() -> void: show_screen(&"settings"))
 	_button(col, "Controls", func() -> void: show_screen(&"controls"))
 	_button(col, "Quit", func() -> void: get_tree().quit())
+	_notice = _text("", 18, Color(1.0, 0.7, 0.5))
+	col.add_child(_notice)
 
 
 func _build_loadout() -> void:
@@ -291,7 +369,7 @@ func _build_pause() -> void:
 	_button(col, "Resume", func() -> void: resume_pressed.emit())
 	_button(col, "Settings", func() -> void: show_screen(&"settings"))
 	_button(col, "Controls", func() -> void: show_screen(&"controls"))
-	_button(col, "Restart fight", func() -> void: restart_pressed.emit())
+	_restart_button = _button(col, "Restart fight", func() -> void: restart_pressed.emit())
 	_button(col, "Quit to title", func() -> void: quit_to_title_pressed.emit())
 	_button(col, "Quit game", func() -> void: get_tree().quit())
 
@@ -393,3 +471,54 @@ func _build_controls() -> void:
 			grid.add_child(l)
 	col.add_child(_text("Transform mid-combo for a transform attack.  Shoot a foe in its windup to parry: the golem's sweeps and charge,\nthe Hunter's attacks and drinks. The Hunter can do the same to you.", 15))
 	_button(col, "Back", back, 560)
+
+
+func _build_online() -> void:
+	var col := _screen(&"online", 0.8)
+	col.custom_minimum_size = Vector2(620, 0)
+	col.add_child(_title("Online co-op", 44))
+	col.add_child(_text("Fight a boss with up to three friends. One of you hosts; the others join with the\nhost's IP address (on the internet the host forwards UDP port %d, or you all use a VPN\nsuch as Tailscale)." % Net.PORT, 15))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 10)
+	col.add_child(grid)
+	_name_edit = _field(grid, "Your name", "Knight")
+	_address_edit = _field(grid, "Host's address", "127.0.0.1")
+	_port_edit = _field(grid, "Port", str(Net.PORT))
+	_button(col, "Host", func() -> void:
+		host_requested.emit(_name_edit.text, _port_edit.text.to_int() if _port_edit.text.is_valid_int() else Net.PORT), 620)
+	_button(col, "Join", func() -> void:
+		join_requested.emit(_name_edit.text, _address_edit.text.strip_edges(), _port_edit.text.to_int() if _port_edit.text.is_valid_int() else Net.PORT), 620)
+	_online_status = _text("", 16, Color(1.0, 0.75, 0.5))
+	col.add_child(_online_status)
+	_button(col, "Back", back, 620)
+
+
+func _field(grid: GridContainer, label: String, value: String) -> LineEdit:
+	var l := _text(label, 18, INK)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	grid.add_child(l)
+	var e := LineEdit.new()
+	e.text = value
+	e.custom_minimum_size = Vector2(320, 40)
+	e.add_theme_font_size_override("font_size", 18)
+	_style(e)
+	grid.add_child(e)
+	return e
+
+
+func _build_lobby() -> void:
+	var col := _screen(&"lobby", 0.8)
+	col.custom_minimum_size = Vector2(620, 0)
+	col.add_child(_title("Co-op lobby", 44))
+	_lobby_status = _text("", 15)
+	col.add_child(_lobby_status)
+	_lobby_list = VBoxContainer.new()
+	_lobby_list.add_theme_constant_override("separation", 6)
+	_lobby_list.custom_minimum_size = Vector2(620, 130)
+	col.add_child(_lobby_list)
+	_lobby_weapon = _button(col, "Weapon", func() -> void: lobby_weapon_pressed.emit(), 620)
+	_lobby_boss = _button(col, "Boss", func() -> void: lobby_boss_pressed.emit(), 620)
+	_lobby_start = _button(col, "Start the fight", func() -> void: lobby_start_pressed.emit(), 620)
+	_button(col, "Leave", func() -> void: lobby_leave_pressed.emit(), 620)

@@ -57,6 +57,12 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
   - Overridable `_read_buttons()`, `_move_input()`, `_find_crit_target()` and `_start_attack()`.
   - Keep player-only behaviour out of shared paths, or override it in `hunter.gd`.
 
+- **Online** ([online.md](online.md)):
+  - Every move emits `action_started` where it begins, and `apply_action()` replays it on replicas
+    (`net_puppet`).
+  - `net_snapshot()` / `apply_snapshot()` / `_net_correct()` keep a replica where its owner says.
+  - A replica never takes hits (its owner decides) and doesn't tell the boss about critical hits.
+
 ## Directives
 
 - Gameplay timings live in the exported variables and `WeaponData`, never in the animations.

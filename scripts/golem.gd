@@ -24,6 +24,8 @@ signal poise_broken
 signal parried
 signal phase_changed(phase: int)
 signal awakened
+## An attack has started (online, the host sends these to the replicas).
+signal attack_started(attack_name: StringName)
 signal died
 
 enum State { DORMANT, CHASE, ATTACK, RECOVER, STAGGERED, DEAD }
@@ -208,6 +210,16 @@ var _poise_wait := 0.0
 var _crit_taken := false
 var _in_critical := false
 var _recoil_tween: Tween
+## Online: this golem is a replica of the host's (see make_puppet and boss_net.gd).
+var net_puppet := false
+var net: BossNet
+var _net_pos := Vector3.ZERO
+var _net_vel := Vector3.ZERO
+var _net_rot := 0.0
+var _net_anim := &"Idle"
+var _net_speed := 1.0
+var _net_age := 0.0
+var _net_has := false
 var _threat := {}  # knight -> recent damage it has dealt, decaying
 var _retarget_left := 0.0
 var head_look: LookAtModifier3D
@@ -370,7 +382,10 @@ func _physics_process(delta: float) -> void:
 			if ai_enabled and target and _to_target().length() < aggro_range:
 				_awaken()
 		State.CHASE:
-			_chase(delta)
+			if net_puppet:
+				_puppet_idle()
+			else:
+				_chase(delta)
 		State.ATTACK:
 			_attack(delta)
 		State.STAGGERED:
@@ -380,7 +395,10 @@ func _physics_process(delta: float) -> void:
 				_recover_for = 0.4
 				_enter(State.RECOVER)
 		State.RECOVER:
-			_recover(delta)
+			if net_puppet:
+				_puppet_idle()
+			else:
+				_recover(delta)
 		State.DEAD:
 			_stop()
 	if state != State.STAGGERED and state != State.DEAD:
@@ -391,9 +409,14 @@ func _physics_process(delta: float) -> void:
 		_set_glow(2.2 + 0.4 * sin(_clock * 3.0))  # the core throbs in phase two
 	var look := 1.0 if state in [State.CHASE, State.RECOVER, State.ATTACK] and target and target.is_alive() else 0.0
 	head_look.influence = move_toward(head_look.influence, look, delta * 2.5)
+	if net_puppet:
+		velocity.x = 0.0  # a replica goes where the host's golem is (_net_correct)
+		velocity.z = 0.0
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	move_and_slide()
+	if net_puppet:
+		_net_correct(delta)
 
 
 func _enter(next: State) -> void:
@@ -588,6 +611,7 @@ func start_attack(attack_name: StringName) -> void:
 	_current = attack_name
 	_cooldowns[attack_name] = a.cooldown
 	_attack_token += 1
+	attack_started.emit(attack_name)
 	for hb in hitboxes.values():
 		hb.token = _attack_token
 		hb.active = false
@@ -752,12 +776,33 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	if hitbox.token != 0 and hitbox.token == _last_hit_token:
 		return false
 	_last_hit_token = hitbox.token
-	if hitbox.source is Player:
-		_threat[hitbox.source] = float(_threat.get(hitbox.source, 0.0)) + hitbox.damage * hurt.damage_multiplier
-	health = maxf(health - hitbox.damage * hurt.damage_multiplier, 0.0)
+	var damage := hitbox.damage * hurt.damage_multiplier
+	var poise_damage := hitbox.poise_damage * hurt.damage_multiplier
+	var from := hitbox.source.global_position if hitbox.source else hitbox.global_position
+	if net_puppet:
+		# a replica: show the hit, and let the host's golem take it
+		_flash()
+		_recoil(from)
+		net.forward_hit(damage, poise_damage, hitbox.stagger, hitbox.token, from, String(hitbox.source.name) if hitbox.source else "")
+		return true
+	return _apply_hit(damage, poise_damage, from, hitbox.source)
+
+
+## (Host) a hit a client's knight landed on its replica.
+func net_hit(damage: float, poise_damage: float, _stagger: int, token: int, from: Vector3, source: Node) -> void:
+	if state == State.DEAD or (token != 0 and token == _last_hit_token):
+		return
+	_last_hit_token = token
+	_apply_hit(damage, poise_damage, from, source)
+
+
+func _apply_hit(damage: float, poise_damage: float, from: Vector3, source: Node) -> bool:
+	if source is Player:
+		_threat[source] = float(_threat.get(source, 0.0)) + damage
+	health = maxf(health - damage, 0.0)
 	health_changed.emit(health, max_health)
 	_flash()
-	_recoil(hitbox)
+	_recoil(from)
 	Game.hit_stop(0.05)
 	Game.shake(0.12)
 	if state == State.DORMANT:
@@ -768,7 +813,7 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	_check_phase()
 	# no stagger during the roar, and no stagger while already down
 	if state != State.STAGGERED and _current != &"Roar":
-		poise -= hitbox.poise_damage * hurt.damage_multiplier
+		poise -= poise_damage
 		_poise_wait = poise_regen_delay
 		if poise <= 0.0:
 			_break_poise()
@@ -788,6 +833,9 @@ func in_parry_window() -> bool:
 
 ## A gunshot hit it. In a parry window, it's knocked to its knees, open to a critical hit.
 func on_shot(_shooter: Node3D, distance: float) -> void:
+	if net_puppet:
+		net.forward_shot(distance)  # the host decides whether it parried
+		return
 	if distance > parry_range or not in_parry_window():
 		return
 	Sfx.play(&"parry", self, 2.0, 0.0)
@@ -832,10 +880,19 @@ func begin_critical() -> void:
 	_crit_taken = true
 	_in_critical = true
 	anim.pause()
+	if net_puppet:
+		net.forward_critical(&"begin")
+	elif net:
+		net.broadcast_critical(true)
 
 
 func receive_critical(damage: float) -> void:
 	if state == State.DEAD:
+		return
+	if net_puppet:
+		_flash()
+		Sfx.play(&"hit_stone_heavy", self)
+		net.forward_critical(&"damage", damage)
 		return
 	health = maxf(health - damage, 0.0)
 	health_changed.emit(health, max_health)
@@ -849,6 +906,14 @@ func receive_critical(damage: float) -> void:
 
 ## The critical hit is finished: get up.
 func end_critical() -> void:
+	_release_critical()
+	if net_puppet:
+		net.forward_critical(&"end")
+	elif net:
+		net.broadcast_critical(false)
+
+
+func _release_critical() -> void:
 	_in_critical = false
 	if state == State.STAGGERED:
 		anim.play(&"Stagger")
@@ -856,8 +921,7 @@ func end_critical() -> void:
 
 
 ## A small shove of the model away from the blow (it doesn't flinch, but it does feel it).
-func _recoil(hitbox: Hitbox) -> void:
-	var from := hitbox.source.global_position if hitbox.source else hitbox.global_position
+func _recoil(from: Vector3) -> void:
 	var away := global_position - from
 	away.y = 0.0
 	if away.length() < 0.01:
@@ -951,3 +1015,99 @@ func _footsteps() -> void:
 func _play(anim_name: StringName) -> void:
 	if anim.current_animation != anim_name or anim.get_playing_speed() < 0.0:
 		anim.play(anim_name, 0.25)
+
+
+# ------------------------------------------------------------------ online (see docs/online.md)
+
+## A replica of the host's golem: no AI of its own; the host tells it what to do (BossNet).
+func make_puppet() -> void:
+	net_puppet = true
+	ai_enabled = false
+
+
+func net_snapshot() -> Dictionary:
+	return {"p": global_position, "v": velocity, "r": rotation.y, "s": state, "h": health, "mh": max_health,
+		"a": anim.current_animation, "sp": anim.get_playing_speed(), "ph": phase,
+		"t": String(target.name) if target else ""}
+
+
+func apply_snapshot(d: Dictionary) -> void:
+	_net_pos = d.p
+	_net_vel = d.v
+	_net_rot = d.r
+	_net_anim = StringName(d.a)
+	_net_speed = d.sp
+	_net_age = 0.0
+	if not _net_has:
+		_net_has = true
+		global_position = d.p
+		rotation.y = d.r
+		reset_physics_interpolation()
+	if not is_equal_approx(health, d.h) or not is_equal_approx(max_health, d.mh):
+		max_health = d.mh
+		health = d.h
+		health_changed.emit(health, max_health)
+	if int(d.ph) != phase:
+		net_phase(int(d.ph))
+	var t := get_parent().get_node_or_null(String(d.t)) as Player if String(d.t) != "" else null
+	if t and t != target:
+		set_target(t)
+	var s: int = d.s
+	if s == State.DEAD and state != State.DEAD:
+		_die()
+	elif state == State.DORMANT and s != State.DORMANT:
+		net_awaken()
+	elif state in [State.CHASE, State.RECOVER] and s in [State.CHASE, State.RECOVER]:
+		state = s as State
+
+
+## What the host's golem is doing between attacks: walking, standing, backing off.
+func _puppet_idle() -> void:
+	_stop()
+	if _net_anim != &"Idle" and _net_anim != &"Walk":
+		return
+	var back := _net_speed < 0.0
+	if anim.current_animation != _net_anim or (anim.get_playing_speed() < 0.0) != back:
+		if back:
+			anim.play_backwards(_net_anim, 0.25)
+		else:
+			anim.play(_net_anim, 0.25)
+	anim.speed_scale = maxf(absf(_net_speed), 0.1)
+	if _net_anim == &"Walk":
+		_footsteps()
+
+
+func _net_correct(delta: float) -> void:
+	if not _net_has:
+		return
+	_net_age += delta
+	var want := _net_pos + _net_vel * minf(_net_age, 0.25)
+	var err := want - global_position
+	if err.length() > 3.0:
+		global_position = want
+		reset_physics_interpolation()
+	else:
+		global_position += err * minf(1.0, 10.0 * delta)
+	rotation.y = lerp_angle(rotation.y, _net_rot, minf(1.0, 10.0 * delta))
+
+
+func net_awaken() -> void:
+	if state == State.DORMANT:
+		_awaken()
+
+
+func net_phase(n: int) -> void:
+	if n == phase:
+		return
+	phase = n
+	_set_glow(2.2)
+	phase_changed.emit(n)
+
+
+func net_critical(begin: bool) -> void:
+	if begin:
+		_crit_taken = true
+		_in_critical = true
+		anim.pause()
+	else:
+		_release_critical()
