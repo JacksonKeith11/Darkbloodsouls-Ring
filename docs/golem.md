@@ -36,6 +36,9 @@
   (STAGGERED, the `Stagger` animation). A critical hit can land during frames `crit_window`. Poise
   refills after `poise_regen_delay` seconds untouched.
 - **Parry:** `on_shot()` within `parry_range` during a `parry` window also calls `_break_poise()`.
+  - **The tell:** during that window `_attack()` multiplies the glow by 2.2, so the core, joints and
+    crystals flare while a shot would parry.
+  - `_break_poise()` resets the glow, because a parry lands mid-flare.
 - **Phase two** starts at `phase_two_at` of its health. `_check_phase()` only sets `_phase_pending`, and
   the switch happens at the next CHASE or RECOVER, so it never cuts an attack short. It roars (a shove
   with no stagger to its poise), glows hotter, and moves faster. It shortens recovery, chains more and

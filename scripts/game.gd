@@ -24,6 +24,8 @@ var debug_boxes := false
 var weapon_index := 0
 ## The boss picked on the boss select screen (a key of BossData.BOSSES); survives retries.
 var boss_id := &"golem"
+## Bosses beaten at least once (id -> true), saved with the settings; the boss select marks them.
+var felled := {}
 ## After the first fight starts, a retry goes straight to the loadout instead of the title.
 var skip_title := false
 var _hitstop_token := 0
@@ -50,6 +52,9 @@ func load_settings() -> void:
 				settings[key] = v
 			else:
 				push_warning("Settings: ignoring %s = %s (expected a %s)" % [key, v, type_string(typeof(DEFAULTS[key]))])
+		if cfg.has_section("felled"):
+			for id in cfg.get_section_keys("felled"):
+				felled[StringName(id)] = true
 	elif err != ERR_FILE_NOT_FOUND:
 		push_warning("Settings: couldn't read %s (%s); using defaults" % [SETTINGS_PATH, error_string(err)])
 	apply_settings()
@@ -59,9 +64,18 @@ func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	for key in settings:
 		cfg.set_value("settings", key, settings[key])
+	for id in felled:
+		cfg.set_value("felled", String(id), true)
 	var err := cfg.save(SETTINGS_PATH)
 	if err != OK:
 		push_warning("Settings: couldn't save %s (%s)" % [SETTINGS_PATH, error_string(err)])
+
+
+## A boss has been beaten: remember it (saved).
+func mark_felled(id: StringName) -> void:
+	if not felled.has(id):
+		felled[id] = true
+		save_settings()
 
 
 func set_setting(key: String, value: Variant) -> void:

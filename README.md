@@ -50,7 +50,7 @@ builds go on GitHub releases, not in git.
 
 - **Title screen:** the camera circles the arena. Its buttons are Fight, Settings, Controls and Quit.
 - **Boss select:** Fight opens it. Pick the Mossbound Colossus or the Fallen Hunter (W/S, the arrows, the D-pad or
-  keys 1–2). Picking the other boss reloads the arena with it.
+  keys 1–2). Picking the other boss reloads the arena with it. Bosses you've beaten are marked "felled" (saved).
 - **Loadout:** pick a weapon with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a click or A.
   Retrying after a death or a win comes straight back here with your last pick and the same boss; Esc or B from
   there goes to the boss select, then the title.
@@ -74,6 +74,10 @@ Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepa
   - Weapons leave a fading trail while they can hit.
   - Hits on the golem throw stone chips and sparks; hits on the knight throw blood.
   - A critical hit adds a big spray and a flash of light.
+- **The HUD:**
+  - A boss's name crosses the screen when it wakes.
+  - A run of hits is added up by the end of the boss bar, and fades after a pause.
+  - The screen's edge flashes red when you're hit and pulses red when you're low on health.
 - **Secondary motion:**
   - The knight's cape hangs on spring bones. It billows behind a run, swings through rolls and stays out of
     the legs and back.
@@ -111,6 +115,9 @@ wherever you aim: at your lock target, at an enemy roughly ahead, or straight ah
 - **The payoff:** walk in and press attack for the 280-damage critical hit.
 - **What can't be parried:** shooting too early does nothing special, and the slams, stomp and burst can't
   be parried at all.
+
+**The tell:** while an attack can be parried, the golem's core, joints and crystals flare, and the Hunter's
+visor goes white-hot. Shoot while it's glowing.
 
 **The Fallen Hunter** can be parried too: shoot it in an attack's windup or while it drinks. It carries a gun as
 well: its shot in *your* attack's windup, from within 9 m, staggers you for 0.9 s.
@@ -307,7 +314,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 146 checks (add `-- hunter` to run only the Fallen Hunter's, in about a minute):
+The test runs 153 checks (add `-- hunter` to run only the Fallen Hunter's, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
@@ -324,6 +331,8 @@ The test runs 146 checks (add `-- hunter` to run only the Fallen Hunter's, in ab
   catching a roll timed for the normal one, the burst all round), its choices (charging from range,
   stomping loiterers, more delayed slams against rollers, no burst in phase one), combos, backing off, the
   phase-two roar, and a 60-second free fight to check it keeps mixing its moves and never gets stuck.
+- **Feedback:** the golem's and the Hunter's parry tells, the boss's title card, the run-of-hits count and its fade,
+  the low-health vignette, and felled bosses being marked.
 - **Polish:** every sound loads, the weapon trail, the whip's curl, strafing and walking backwards, the cape
   swinging, and both heads turning to their target.
 - **Fallen Hunter:**
@@ -343,8 +352,9 @@ The test runs 146 checks (add `-- hunter` to run only the Fallen Hunter's, in ab
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.
 
-`res://tests/hunter_shots.tscn -- <folder>` renders the boss select and the Fallen Hunter (face-off, a swing, the
-kneel, the frenzy, a fight), `res://tests/golem_shots.tscn -- <folder>` the golem's moves and phase two, and
+`res://tests/hunter_shots.tscn -- <folder>` renders the boss select and the Fallen Hunter (title card, a swing, the
+parry tell, the kneel, the frenzy, a fight, low health), `res://tests/golem_shots.tscn -- <folder>` the golem's
+moves, its parry tell and phase two, and
 `res://tests/arena_shots.tscn -- <folder>` the arena from four angles.
 `res://tests/shots.tscn -- <folder>` renders the menus, a weapon trail with hit sparks, the whip mid-lash,
 strafing, the critical hit and the pause menu. It needs a display, not `--headless` (see CLAUDE.md).

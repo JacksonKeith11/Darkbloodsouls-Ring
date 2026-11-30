@@ -603,6 +603,10 @@ func _attack(delta: float) -> void:
 		_steps_done += 1
 		Sfx.play(&"golem_step", self, 0.0, 0.08)
 		Game.shake(0.12)
+	if a.has("parry"):
+		# the tell: the core flares for as long as a gunshot would parry
+		var base := 2.2 if phase == 2 else 1.0
+		_set_glow(base * (2.2 if frame >= a.parry.x and frame <= a.parry.y else 1.0))
 	if a.has("glow_until"):
 		# the core swells before the burst
 		_set_glow(lerpf(2.2, 6.0, clampf(frame / a.glow_until, 0.0, 1.0)) if frame < a.glow_until + 4 else 2.2)
@@ -689,6 +693,7 @@ func reset_fight() -> void:
 	_rolls.clear()
 	_behind_time = 0.0
 	health = max_health
+	health_changed.emit(health, max_health)  # the HUD tracks health through this signal
 	poise = max_poise
 	_set_glow(1.0)
 	anim.speed_scale = 1.0
@@ -750,6 +755,7 @@ func on_shot(_shooter: Node3D, distance: float) -> void:
 func _break_poise() -> void:
 	for hb in hitboxes.values():
 		hb.active = false
+	_set_glow(2.2 if phase == 2 else 1.0)  # a parry can land mid-tell
 	poise = max_poise
 	_crit_taken = false
 	_in_critical = false

@@ -6,7 +6,7 @@
 | `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |
-| `tests/hunter_shots.tscn` | needs a display | the boss select, and the Fallen Hunter: face-off, swing, kneel, frenzy, fight |
+| `tests/hunter_shots.tscn` | needs a display | the boss select, and the Fallen Hunter: title card, swing, parry tell, kneel, frenzy, fight, low health |
 
 ## The combat test
 

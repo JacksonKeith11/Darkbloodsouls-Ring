@@ -1,5 +1,6 @@
 extends Node
-## Screenshots of the boss select screen and the Fallen Hunter (needs a display, not --headless):
+## Screenshots of the boss select screen and the Fallen Hunter: its title card, a swing, the
+## parry tell, the kneel, the frenzy, low health and a fight (needs a display, not --headless):
 ##   godot --fixed-fps 60 res://tests/hunter_shots.tscn -- OUT_DIR
 var out := "user://"
 var p: Player
@@ -28,15 +29,20 @@ func _ready() -> void:
 	h.ai_enabled = false
 	p.max_health = 100000.0
 	_place(3.2, 0.9)
-	h._awake = true
-	h._set_lock(p)
-	await _f(40)
+	h._wake()
+	await _f(50)
 	await _shot("02_face_off")
 	_place(1.6, 0.9)
 	h.request(&"attack")
 	await _f(12)
 	await _shot("03_swing")
 	await _f(60)
+	_place(2.4, 1.0)
+	h._hold_heavy_until = h._clock + 1.0
+	h.request(&"heavy")
+	await _f(30)
+	await _shot("03b_parry_tell")
+	await _f(90)
 	_place(2.0, 1.0)
 	h.poise = 1.0
 	h._poise_wait = 10.0
@@ -56,6 +62,16 @@ func _ready() -> void:
 	_place(2.6, 1.0)
 	await _f(150)
 	await _shot("06_fight")
+	h.ai_enabled = false
+	_place(2.8, 1.0)
+	p.max_health = 100.0
+	p.health = 22.0
+	p.health_changed.emit(p.health, p.max_health)
+	for i in 3:
+		h.health -= 40.0
+		h.health_changed.emit(h.health, h.max_health)
+	await _f(20)
+	await _shot("07_low_health")
 	get_tree().quit()
 
 

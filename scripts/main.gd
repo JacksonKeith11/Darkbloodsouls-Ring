@@ -31,7 +31,9 @@ func _ready() -> void:
 	hud.bind_boss(boss)
 	hud.retry_ready.connect(func() -> void: _can_retry = true)
 	player.died.connect(func() -> void: phase = Phase.OVER)
-	boss.died.connect(func() -> void: phase = Phase.OVER)
+	boss.died.connect(func() -> void:
+		Game.mark_felled(boss_id)
+		phase = Phase.OVER)
 	menus.start_pressed.connect(_to_boss_select)
 	menus.boss_chosen.connect(_on_boss_chosen)
 	menus.loadout_chosen.connect(_on_loadout_chosen)

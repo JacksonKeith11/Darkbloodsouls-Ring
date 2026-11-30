@@ -89,6 +89,8 @@ func show_title() -> void:
 
 
 func show_boss_select(selected: int, remember := true) -> void:
+	for i in _boss_buttons.size():
+		_boss_buttons[i].text = _boss_text(i)
 	show_screen(&"boss_select", remember)
 	_boss_buttons[clampi(selected, 0, _boss_buttons.size() - 1)].grab_focus()
 
@@ -247,9 +249,8 @@ func _build_boss_select() -> void:
 	col.custom_minimum_size = Vector2(660, 0)
 	col.add_child(_title("Choose your foe", 40))
 	for i in BossData.ORDER.size():
-		var b: Dictionary = BossData.BOSSES[BossData.ORDER[i]]
 		var button := Button.new()
-		button.text = "%d   %s\n      %s" % [i + 1, b.name, b.blurb]
+		button.text = _boss_text(i)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.custom_minimum_size = Vector2(660, 100)
@@ -259,6 +260,14 @@ func _build_boss_select() -> void:
 		col.add_child(button)
 		_boss_buttons.append(button)
 	col.add_child(_text("W / S or arrows to choose  ·  Enter, Space or click to pick  ·  Esc back  ·  pad: D-pad, A, B", 15))
+
+
+## A boss's card: number, name (marked once you've felled it) and description.
+func _boss_text(i: int) -> String:
+	var id: StringName = BossData.ORDER[i]
+	var b: Dictionary = BossData.BOSSES[id]
+	var mark := "      — felled" if Game.felled.has(id) else ""
+	return "%d   %s%s\n      %s" % [i + 1, b.name, mark, b.blurb]
 
 
 func _choose_boss(index: int) -> void:

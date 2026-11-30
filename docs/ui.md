@@ -42,6 +42,11 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
 ## HUD
 
 - **The boss bar** belongs to whatever `bind_boss()` was given: its `display_name`, health and signals.
+  `_on_boss_health()` adds each drop in health to a running count at the end of the bar (`boss_damage`).
+  The count fades 1.6 s after the last hit. A heal (the Hunter's flask) isn't counted.
+- **The title card** (`boss_title`): the boss's name fades in across the screen when it wakes, and out again.
+- **The vignette** is a radial gradient behind the rest of the HUD. It flashes when the player's health
+  drops and pulses below 40% health, at full strength from 15%.
 
 - **Layout:**
   - Top left: health (rally drawn in orange after the fill), stamina, the blood bar, flasks and
@@ -58,6 +63,9 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
 
 ## Game autoload
 
+- **Felled bosses:** `Game.felled` (id → true) is saved in the same file, under `[felled]`.
+  `mark_felled()` is called when a boss dies, and the boss select marks those bosses. Tests that kill a
+  boss restore it afterwards, so a test run doesn't mark the player's save.
 - **Settings:** `settings` holds the values, with `DEFAULTS` as the schema. They're saved to
   `user://settings.cfg`, and a value of the wrong type is ignored with a warning. A new setting needs a
   default here, a row in `_build_settings()` and its effect in `apply_settings()` or where it's read.

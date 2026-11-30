@@ -104,6 +104,8 @@ var _flash_mat: StandardMaterial3D
 var _flash_tween: Tween
 var _visor_mat: StandardMaterial3D
 var _visor_light: OmniLight3D
+var _visor_colour := Color(1.0, 0.16, 0.1)
+var _visor_energy := 0.6
 
 
 func _ready() -> void:
@@ -164,7 +166,16 @@ func _physics_process(delta: float) -> void:
 	if state != State.DEAD:
 		_tick_poise(delta)
 		_think(delta)
+		_tell()
 	super._physics_process(delta)
+
+
+## The parry tell: the visor flares white-hot for as long as a gunshot would parry it.
+func _tell() -> void:
+	var open := in_parry_window()
+	_visor_mat.albedo_color = _visor_colour.lerp(Color(1.0, 0.85, 0.65), 0.7) if open else _visor_colour
+	_visor_light.light_energy = _visor_energy * (4.0 if open else 1.0)
+	_visor_light.omni_range = 2.6 if open else 1.4
 
 
 # ------------------------------------------------------------------ the AI's "controls"
@@ -389,8 +400,8 @@ func _frenzy() -> void:
 	_combo_left = 0
 	_start_attack(_frenzy_move)
 	Game.shake(0.3)
-	_visor_mat.albedo_color = Color(1.0, 0.3, 0.12)
-	_visor_light.light_energy = 1.6
+	_visor_colour = Color(1.0, 0.3, 0.12)
+	_visor_energy = 1.6
 	phase_changed.emit(2)
 
 

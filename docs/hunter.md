@@ -35,6 +35,8 @@ The README has its numbers.
     during a critical hit. It has the golem's critical-hit interface: `crit_open`, `get_crit_point`,
     `begin_critical`, `receive_critical`, `end_critical`.
   - **Parry:** `on_shot()` parries during an attack's windup or a drink (`in_parry_window()`).
+  - **The tell:** `_tell()` makes the visor go white-hot and its light brighter and wider while
+    `in_parry_window()` is true. That matches the golem's flaring core: a glow means shoot now.
 - **Phase two:** at `phase_two_at` it sets `_phase_pending`, and the next time it's free (MOVE) it plays
   the Frenzy. That's a no-hit skill whose `buff` lasts for the rest of the fight. The roar is invulnerable,
   and phase two shortens `think_interval` and raises the dodge and parry chances.

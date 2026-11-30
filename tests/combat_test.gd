@@ -64,8 +64,15 @@ func _ready() -> void:
 
 	await _reset(2.6)
 	golem.start_attack(&"Sweep")
-	await _seconds(1.8)
+	var tell_glow := 0.0
+	while golem.anim.current_animation_position * 30.0 < 29.0:
+		await _frames(1)
+	tell_glow = golem.glow_level()
+	await _seconds(0.4)
+	var after_glow := golem.glow_level()
+	await _seconds(0.5)
 	_check(player.health < player.max_health, "the sweep hits (hp %d)" % player.health)
+	_check(tell_glow > 2.0 and after_glow < 1.2, "its core flares while the sweep can be parried, and only then (%.1f, then %.1f)" % [tell_glow, after_glow])
 
 	await _reset(2.8)
 	golem.start_attack(&"Slam")
@@ -626,7 +633,29 @@ func _ready() -> void:
 	_check(is_equal_approx(cfg.get_value("settings", "mouse_sensitivity", 0.0), 1.7), "settings save to disk")
 	Game.set_setting("mouse_sensitivity", old)
 
+	# --- the HUD's feedback: a run of hits counted by the boss's name, a red edge when you're low
+	await _reset(1.8)
+	var hud_fb = main.get_node("HUD")
+	player.request(&"attack")
+	await _seconds(0.7)
+	player.request(&"attack")
+	await _seconds(0.7)
+	var counted: String = hud_fb.boss_damage.text
+	_check(counted.to_int() == roundi(golem.max_health - golem.health) and counted.to_int() > 0,
+		"the boss bar counts a run of hits (%s)" % counted)
+	await _seconds(2.0)
+	_check(hud_fb.boss_damage.modulate.a < 0.1, "and the count fades after a pause")
+	player.health = player.max_health * 0.15
+	player.health_changed.emit(player.health, player.max_health)
+	await _frames(5)
+	var low_alpha: float = hud_fb.vignette.modulate.a
+	player.health = player.max_health
+	player.health_changed.emit(player.health, player.max_health)
+	await _seconds(0.6)
+	_check(low_alpha > 0.35 and hud_fb.vignette.modulate.a < 0.05, "low on health, the screen's edge glows red (%.2f)" % low_alpha)
+
 	# --- the end of a fight
+	var felled_before: Dictionary = Game.felled.duplicate()  # the tests mustn't mark your save
 	await _reset(4.0, &"hunter_axe")
 	player.blood = player.max_blood
 	player.request(&"skill")
@@ -642,6 +671,9 @@ func _ready() -> void:
 	main.pause()
 	_check(get_tree().paused and main.menus.current() == &"pause", "the pause menu opens after the fight is over")
 	main.resume()
+	_check(Game.felled.has(&"golem"), "felling a boss marks it on the boss select")
+	Game.felled = felled_before
+	Game.save_settings()
 
 	main.queue_free()
 	await _frames(3)
@@ -716,6 +748,11 @@ func _hunter_checks() -> void:
 	_check(hunter_main.hud.boss_label.text == "The Fallen Hunter", "the boss bar names the Hunter")
 	hunter.ai_enabled = false
 	hunter.rng.seed = 11
+	var felled_before: Dictionary = Game.felled.duplicate()  # the tests mustn't mark your save
+	hunter._wake()
+	await _frames(30)
+	_check(hunter_main.hud.boss_title.text == "The Fallen Hunter" and hunter_main.hud.boss_title.modulate.a > 0.5,
+		"when it wakes, its name crosses the screen")
 
 	# --- your hits: a flinch, but never a stunlock (melee checks stand 1.5 m apart: a knight is
 	# a much smaller target than the golem, and the cleaver reaches about 1.7 m)
@@ -766,9 +803,11 @@ func _hunter_checks() -> void:
 	hunter._hold_heavy_until = hunter._clock + 1.0  # a charged heavy: a long windup
 	hunter.request(&"heavy")
 	await _seconds(0.15)
+	var visor_tell: float = hunter._visor_light.light_energy
 	hp.request(&"shoot")
 	await _seconds(0.4)
 	_check(parried[0] and hunter._kneeling, "a shot in its attack's windup parries it")
+	_check(visor_tell > hunter._visor_energy * 2.0, "its visor flares while it can be parried (%.1f)" % visor_tell)
 	_lock_player(false)
 	await _hreset(6.0)
 	hunter.flasks = 1
@@ -853,6 +892,8 @@ func _hunter_checks() -> void:
 	await _seconds(0.6)
 	_check(not hunter.is_alive() and not hunter.is_in_group("lock_target") and hunter_main.phase == hunter_main.Phase.OVER,
 		"felling it ends the fight")
+	Game.felled = felled_before
+	Game.save_settings()
 	hunter_main.queue_free()
 	await _frames(3)
 	Game.boss_id = &"golem"

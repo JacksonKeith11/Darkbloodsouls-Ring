@@ -20,6 +20,7 @@ func _ready() -> void:
 	await _f(20)
 	await _move(&"Stomp", 3.0, 2.5, 22)
 	await _move(&"SweepBack", 3.0, -2.0, 36)
+	await _move(&"Sweep", 4.0, 2.5, 29, "sweep_parry_tell")
 	await _move(&"Charge", 9.0, 1.5, 30)
 	await _move(&"DelayedSlam", 4.0, 2.5, 36 + 30)
 	g.health = g.max_health * 0.4

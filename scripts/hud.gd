@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Health (with rally in orange) and stamina top-left, flasks and weapon below them, the
-## boss bar along the bottom, the lock-on reticle, and the death / victory banners.
+## boss bar along the bottom (with a running damage count), the lock-on reticle, the boss's
+## title card when it wakes, a red vignette when you're hurt or low, and the death /
+## victory banners.
 ## The menus are in menus.gd.
 
 signal retry_ready
@@ -28,6 +30,15 @@ var weapon_label: Label
 var _serif: SystemFont
 ## Only the first ending gets a banner (a Moonlight Wave can still fell the boss after you die).
 var _outcome_shown := false
+var vignette: TextureRect
+var boss_title: Label
+var boss_damage: Label
+var _clock := 0.0
+var _hurt_flash := 0.0
+var _player_hp := 0.0
+var _boss_hp := 0.0
+var _boss_dealt := 0.0
+var _boss_dealt_left := 0.0
 
 
 func _ready() -> void:
@@ -37,6 +48,25 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+
+	# a red edge that pulses when you're low and flashes when you're hit (behind everything else)
+	vignette = TextureRect.new()
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	var g := Gradient.new()
+	g.set_color(0, Color(0.45, 0.0, 0.0, 0.0))
+	g.add_point(0.5, Color(0.45, 0.0, 0.0, 0.0))
+	g.set_color(g.get_point_count() - 1, Color(0.55, 0.0, 0.02, 1.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.2, 0.5)
+	vignette.texture = tex
+	vignette.modulate.a = 0.0
+	root.add_child(vignette)
 
 	reticle = Control.new()
 	reticle.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -89,6 +119,14 @@ func _ready() -> void:
 	boss_bar = StatBar.new()
 	boss_bar.fill = Color(0.55, 0.08, 0.06)
 	boss_box.add_child(boss_bar)
+	# the damage of the current run of hits, souls-style, by the boss's name
+	boss_damage = _label("", 20, Color(1.0, 0.82, 0.55))
+	boss_damage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	boss_box.add_child(boss_damage)
+	boss_title = _label("", 60, Color(0.95, 0.9, 0.8), _serif)
+	boss_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_title.modulate.a = 0.0
+	root.add_child(boss_title)
 
 	banner = ColorRect.new()
 	banner.color = Color(0, 0, 0, 0.6)
@@ -106,6 +144,11 @@ func _ready() -> void:
 
 
 	player.health_changed.connect(hp_bar.set_values)
+	_player_hp = player.health
+	player.health_changed.connect(func(v: float, _m: float) -> void:
+		if v < _player_hp:
+			_hurt_flash = 0.5
+		_player_hp = v)
 	player.stamina_changed.connect(st_bar.set_values)
 	player.died.connect(_on_player_died)
 	player.flasks_changed.connect(_set_flasks)
@@ -129,6 +172,8 @@ func bind_boss(b: Node3D) -> void:
 	boss_label.text = b.display_name
 	boss_bar.set_values(b.health, b.max_health)
 	b.health_changed.connect(boss_bar.set_values)
+	_boss_hp = b.health
+	b.health_changed.connect(_on_boss_health)
 	b.awakened.connect(_on_boss_awake)
 	b.died.connect(_on_boss_died)
 	b.phase_changed.connect(_on_boss_phase)
@@ -215,10 +260,36 @@ func _layout() -> void:
 	banner_label.size = banner.size
 	prompt.position = Vector2(0, vp.y * 0.5 + 110.0)
 	prompt.size = Vector2(vp.x, 30)
+	boss_damage.position = Vector2(w - 200.0, 6)
+	boss_damage.size = Vector2(200, 26)
+	boss_title.position = Vector2(0, vp.y * 0.3)
+	boss_title.size = Vector2(vp.x, 80)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	reticle.queue_redraw()
+	_clock += delta
+	# low on health: a slow red pulse at the edges; a hit: a quick flash
+	var frac := player.health / maxf(player.max_health, 1.0)
+	var low := clampf((0.4 - frac) / 0.25, 0.0, 1.0) if player.is_alive() else 0.0  # full strength at 15%
+	_hurt_flash = maxf(_hurt_flash - delta * 1.6, 0.0)
+	vignette.modulate.a = maxf(low * (0.6 + 0.2 * sin(_clock * 5.0)), _hurt_flash)
+	if _boss_dealt_left > 0.0:
+		_boss_dealt_left -= delta
+		if _boss_dealt_left <= 0.0:
+			var t := boss_damage.create_tween()
+			t.tween_property(boss_damage, "modulate:a", 0.0, 0.4)
+			_boss_dealt = 0.0
+
+
+## Adds a hit to the running count by the boss's name; it fades after a pause in the hits.
+func _on_boss_health(value: float, _max_value: float) -> void:
+	if value < _boss_hp:
+		_boss_dealt += _boss_hp - value
+		_boss_dealt_left = 1.6
+		boss_damage.text = "%d" % roundi(_boss_dealt)
+		boss_damage.modulate.a = 1.0
+	_boss_hp = value
 
 
 func _draw_reticle() -> void:
@@ -238,6 +309,12 @@ func _on_boss_awake() -> void:
 	boss_box.modulate.a = 0.0
 	create_tween().tween_property(boss_box, "modulate:a", 1.0, 0.8)
 	_layout()
+	# its name across the screen for a moment, as the fight begins
+	boss_title.text = boss.display_name if boss else ""
+	var t := create_tween()
+	t.tween_property(boss_title, "modulate:a", 1.0, 0.7)
+	t.tween_interval(1.4)
+	t.tween_property(boss_title, "modulate:a", 0.0, 1.0)
 
 
 func _on_boss_phase(_phase: int) -> void:
