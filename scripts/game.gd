@@ -22,6 +22,8 @@ var settings := DEFAULTS.duplicate()
 var debug_boxes := false
 ## The weapon picked on the loadout screen (index into WeaponData.ORDER); survives retries.
 var weapon_index := 0
+## The boss picked on the boss select screen (a key of BossData.BOSSES); survives retries.
+var boss_id := &"golem"
 ## After the first fight starts, a retry goes straight to the loadout instead of the title.
 var skip_title := false
 var _hitstop_token := 0

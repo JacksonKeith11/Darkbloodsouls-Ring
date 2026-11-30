@@ -1,6 +1,7 @@
 extends Node
 ## Headless combat checks. Run from the project folder:
 ##   godot --headless --fixed-fps 60 res://tests/combat_test.tscn
+## Add `-- hunter` to run only the Fallen Hunter's checks (about a minute).
 ## Exits with the number of failures (0 = all passed).
 
 var main: Node3D
@@ -13,6 +14,12 @@ var golem_home: Vector3
 
 
 func _ready() -> void:
+	Game.boss_id = &"golem"
+	if "hunter" in OS.get_cmdline_user_args():
+		await _hunter_checks()
+		print("RESULT: %d failure(s)" % failures)
+		get_tree().quit(failures)
+		return
 	main = load("res://scenes/main.tscn").instantiate()
 	main.start_menus = false
 	add_child(main)
@@ -647,7 +654,14 @@ func _ready() -> void:
 		"a new game opens on the title screen with the camera circling")
 	menus.start_pressed.emit()
 	await _frames(2)
-	_check(menus.current() == &"loadout", "Fight opens the loadout")
+	_check(menus.current() == &"boss_select", "Fight opens the boss select")
+	menus._choose_boss(0)  # the golem, already in the arena: no reload
+	await _frames(2)
+	_check(menus.current() == &"loadout", "picking the boss already in the arena opens the loadout")
+	menus.back()
+	_check(menus.current() == &"boss_select", "back from the loadout returns to the boss select")
+	menus._choose_boss(0)
+	await _frames(2)
 	menus._choose_weapon(2)
 	await _seconds(0.3)
 	_check(m2.phase == m2.Phase.FIGHT and m2.player.input_enabled and m2.player.weapon == &"threaded_cane",
@@ -668,11 +682,236 @@ func _ready() -> void:
 	lone.title_requested.connect(func() -> void: to_title[0] = true)
 	lone.show_loadout(0)  # as after a retry: nothing behind it
 	lone.back()
-	_check(to_title[0], "back from a loadout opened after a fight goes to the title")
+	var at_select: bool = lone.current() == &"boss_select"
+	lone.back()
+	_check(at_select and to_title[0], "back from a loadout opened after a fight goes to the boss select, then the title")
 	lone.queue_free()
+
+	await _hunter_checks()
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)
+
+
+# ------------------------------------------------------------------ the Fallen Hunter
+
+var hunter_main: Node3D
+var hunter: Hunter
+var hp: Player  # the player in the Hunter's arena
+
+
+func _hunter_checks() -> void:
+	Game.boss_id = &"hunter"
+	Game.skip_title = false
+	hunter_main = load("res://scenes/main.tscn").instantiate()
+	hunter_main.start_menus = false
+	add_child(hunter_main)
+	await _frames(5)
+	hunter = hunter_main.get_node_or_null("Hunter")
+	hp = hunter_main.player
+	_check(hunter != null and not hunter_main.has_node("Golem") and hunter_main.boss == hunter,
+		"choosing the Fallen Hunter puts it in the arena instead of the golem")
+	if hunter == null:
+		return
+	_check(hunter_main.hud.boss_label.text == "The Fallen Hunter", "the boss bar names the Hunter")
+	hunter.ai_enabled = false
+	hunter.rng.seed = 11
+
+	# --- your hits: a flinch, but never a stunlock (melee checks stand 1.5 m apart: a knight is
+	# a much smaller target than the golem, and the cleaver reaches about 1.7 m)
+	await _hreset(1.5)
+	hp.request(&"attack")
+	await _seconds(0.45)
+	_check(hunter.health < hunter.max_health and hunter._flinches.size() == 1,
+		"a light hit lands and makes it flinch (%.0f)" % (hunter.max_health - hunter.health))
+	await _hreset(4.0)
+	var fake := Hitbox.new()
+	fake.damage = 5.0
+	fake.stagger = 1
+	fake.source = hp
+	add_child(fake)
+	fake.global_position = hunter.global_position + Vector3(0, 1, 1)
+	var flinched := 0
+	for i in 3:
+		fake.token = 1000 + i
+		hunter._enter(Player.State.MOVE)
+		hunter.take_hit(fake, hunter.hurtbox)
+		if hunter.state == Player.State.STAGGER:
+			flinched += 1
+	_check(flinched == 2 and hunter._buffered == &"roll", "a third quick hit doesn't flinch it: it slips away (%d flinches)" % flinched)
+	fake.queue_free()
+
+	# --- poise break and a critical hit
+	await _hreset(1.5)
+	hunter.poise = 1.0
+	hunter._poise_wait = 10.0  # no refilling while the swing winds up
+	hp.request(&"attack")
+	await _seconds(0.8)  # the blade lands ~0.25 s in; the critical window opens 0.3 s into the kneel
+	_check(hunter._kneeling and hunter.crit_open(), "out of poise, it drops to one knee, open to a critical hit")
+	var before_crit := hunter.health
+	hp.request(&"attack")
+	await _frames(2)
+	_check(hp.state == Player.State.CRITICAL, "an attack press next to it starts a critical hit")
+	await _seconds(1.5)
+	_check(before_crit - hunter.health >= hp.critical_damage - 1.0, "the critical hit lands (%.0f)" % (before_crit - hunter.health))
+	await _seconds(1.5)
+	_check(not hunter._kneeling and hunter.state == Player.State.MOVE, "then it gets back up")
+
+	# --- gun parries, both ways
+	await _hreset(5.0)
+	_hunter_awake()
+	hp.toggle_lock()
+	var parried := [false]
+	hunter.parried.connect(func() -> void: parried[0] = true)
+	hunter._hold_heavy_until = hunter._clock + 1.0  # a charged heavy: a long windup
+	hunter.request(&"heavy")
+	await _seconds(0.15)
+	hp.request(&"shoot")
+	await _seconds(0.4)
+	_check(parried[0] and hunter._kneeling, "a shot in its attack's windup parries it")
+	_lock_player(false)
+	await _hreset(6.0)
+	hunter.flasks = 1
+	hunter.request(&"drink")
+	await _frames(4)
+	_check(hunter.state == Player.State.DRINK and hunter.in_parry_window(), "its drink is a parry window too")
+	await _hreset(2.5)
+	Input.action_press("heavy_attack")
+	hp.request(&"heavy")
+	await _seconds(0.2)
+	hp.on_shot(hunter, 2.5)
+	Input.action_release("heavy_attack")
+	_check(hp.state == Player.State.STAGGER, "its shot in your attack's windup staggers you")
+
+	# --- its attacks and its gun land
+	await _hreset(1.5)
+	_hunter_awake()
+	hunter.request(&"attack")
+	await _seconds(0.6)
+	var lost := hp.max_health - hp.health
+	_check(lost > 0.0 and lost < 25.0, "its light attack hits you, scaled down (%.1f)" % lost)
+	await _hreset(6.0)
+	_hunter_awake()
+	hunter.request(&"shoot")
+	await _seconds(0.5)
+	_check(hp.health < hp.max_health and hunter.bullets == hunter.max_bullets - 1, "its gun hits you (%.1f)" % (hp.max_health - hp.health))
+
+	# --- the AI: a free fight against a player who keeps swinging
+	await _hreset(2.5)
+	hunter.ai_enabled = true
+	var dodges := 0
+	var swings := 0
+	var last_state := hunter.state
+	var last_swing := hunter._swing_id
+	for i in 60 * 14:
+		await _frames(1)
+		if hunter.state != last_state and hunter.state in [Player.State.QUICKSTEP, Player.State.ROLL, Player.State.BACKSTEP]:
+			dodges += 1
+		last_state = hunter.state
+		if hunter._swing_id != last_swing:
+			swings += hunter._swing_id - last_swing
+			last_swing = hunter._swing_id
+		if i % 45 == 0:
+			hp.health = hp.max_health  # keep the player standing
+			hunter.health = hunter.max_health  # and the Hunter in phase one
+			if hp.state == Player.State.MOVE and hunter.global_position.distance_to(hp.global_position) < 2.2:
+				hp.model.rotation.y = atan2(-(hunter.global_position - hp.global_position).x, -(hunter.global_position - hp.global_position).z)
+				hp.request(&"attack")
+	hunter.ai_enabled = false
+	_check(swings >= 4 and dodges >= 2, "in a free fight it attacks and dodges (%d swings, %d dodges)" % [swings, dodges])
+
+	# --- low on health, it drinks; at half, it frenzies
+	await _hreset(8.0)
+	hunter.phase = 2  # past the frenzy, so it goes straight to the flask
+	hunter.health = hunter.max_health * 0.25
+	hunter.flasks = 2
+	hunter.ai_enabled = true
+	await _seconds(2.0)
+	hunter.ai_enabled = false
+	_check(hunter.flasks == 1 and hunter.health > hunter.max_health * 0.25, "low on health with room to breathe, it drinks")
+	await _hreset(8.0)
+	hunter.health = hunter.max_health * 0.55
+	var phased := [0]
+	hunter.phase_changed.connect(func(n: int) -> void: phased[0] = n)
+	var cut := Hitbox.new()
+	cut.damage = hunter.max_health * 0.1
+	cut.stagger = 0
+	cut.token = 4242
+	add_child(cut)
+	cut.global_position = hunter.global_position + Vector3(0, 1, 1)
+	hunter.ai_enabled = true
+	hunter.take_hit(cut, hunter.hurtbox)
+	await _seconds(1.5)
+	hunter.ai_enabled = false
+	cut.queue_free()
+	_check(phased[0] == 2 and hunter._buff.get("damage", 1.0) > 1.0, "at half health it roars into a frenzy that hits harder")
+
+	# --- its death ends the fight
+	await _hreset(1.5)
+	hunter.health = 1.0
+	hp.request(&"attack")
+	await _seconds(0.6)
+	_check(not hunter.is_alive() and not hunter.is_in_group("lock_target") and hunter_main.phase == hunter_main.Phase.OVER,
+		"felling it ends the fight")
+	hunter_main.queue_free()
+	await _frames(3)
+	Game.boss_id = &"golem"
+
+
+## Both knights back in a known state, the player `distance` in front of the Hunter, facing it.
+func _hreset(distance: float) -> void:
+	hunter.ai_enabled = false
+	for h in [hunter, hp]:
+		h._enter(Player.State.MOVE)
+		h.velocity = Vector3.ZERO
+		h.health = h.max_health
+		h.rally = 0.0
+		h.stamina = h.max_stamina
+		h.bullets = h.max_bullets
+		h.blood = 0.0
+		h._buffered = &""
+		h._last_hit_token = -1
+		h.sword_hitbox.active = false
+	hp.equip(&"saw_cleaver")
+	hunter.equip(hunter.weapon_id)
+	hunter._end_buff()
+	hunter.phase = 1
+	hunter._phase_pending = false
+	hunter.poise = hunter.max_poise
+	hunter._kneeling = false
+	hunter._in_critical = false
+	hunter._flinches.clear()
+	hunter._combo_left = 0
+	hunter._hold_heavy_until = 0.0
+	hunter._dodge_until = 0.0
+	hunter.flasks = 0
+	_lock_player(false)
+	hunter._set_lock(null)
+	hp._roll_held = -1.0
+	hp._sprinting = false
+	# place them, let any leftover motion settle, then place them again: a knight still drifting
+	# from the last check can end up a few centimetres out of the cleaver's reach
+	for settle in 2:
+		hunter.global_position = Vector3(0, 0, -4)
+		hunter.model.rotation.y = PI
+		hp.global_position = Vector3(0, 0, -4 + distance)
+		hp.model.rotation.y = 0.0
+		hp.camera_rig.yaw.rotation.y = 0.0
+		for h in [hunter, hp]:
+			h.velocity = Vector3.ZERO
+			h._knockback = Vector3.ZERO
+			h.reset_physics_interpolation()
+		await _frames(8)
+
+
+func _hunter_awake() -> void:
+	hunter._awake = true
+	hunter._set_lock(hp)
+
+
+func _lock_player(on: bool) -> void:
+	if (hp.lock_target != null) != on:
+		hp.toggle_lock()
 
 
 func _lock(on: bool) -> void:

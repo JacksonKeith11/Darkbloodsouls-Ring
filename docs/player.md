@@ -49,6 +49,14 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
     otherwise.
   - `head_point` is a marker at head height that enemies look at.
 
+- **Reused by the Fallen Hunter** ([hunter.md](hunter.md)), which extends `Player`. These hooks exist for it:
+  - `target_mask`: the hurtbox layers the weapon, gun and waves hit (16 for you, 8 for the Hunter).
+  - `damage_scale`.
+  - `get_lock_point()`.
+  - `on_shot()`: a shot during your attack's windup staggers you for `shot_stagger_time`.
+  - Overridable `_read_buttons()`, `_move_input()`, `_find_crit_target()` and `_start_attack()`.
+  - Keep player-only behaviour out of shared paths, or override it in `hunter.gd`.
+
 ## Directives
 
 - Gameplay timings live in the exported variables and `WeaponData`, never in the animations.

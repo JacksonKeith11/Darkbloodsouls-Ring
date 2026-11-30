@@ -1,15 +1,16 @@
 extends CanvasLayer
-## Every menu screen: title, loadout (weapon picker), pause, settings and controls.
+## Every menu screen: title, boss select, loadout (weapon picker), pause, settings and controls.
 ## Works with mouse, keyboard and gamepad (focus moves with the arrows / D-pad / W-S,
 ## Enter / Space / A confirms, Esc / B goes back). Keeps running while the game is paused.
 ## main.gd listens to the signals and drives the flow.
 
 signal start_pressed
+signal boss_chosen(index: int)
 signal loadout_chosen(index: int)
 signal resume_pressed
 signal restart_pressed
 signal quit_to_title_pressed
-## Back from the loadout when it was opened straight after a fight (no title behind it).
+## Back from the boss select when it was opened straight after a fight (no title behind it).
 signal title_requested
 
 const INK := Color(0.9, 0.86, 0.78)
@@ -20,6 +21,7 @@ var _screens := {}
 var _current := &""
 var _history: Array[StringName] = []
 var _loadout_buttons: Array[Button] = []
+var _boss_buttons: Array[Button] = []
 var _back_allowed := {}
 
 
@@ -27,6 +29,7 @@ func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_title()
+	_build_boss_select()
 	_build_loadout()
 	_build_pause()
 	_build_settings()
@@ -70,8 +73,12 @@ func back() -> void:
 		resume_pressed.emit()
 		return
 	if _history.is_empty():
+		# a retry (or a new boss) opens the loadout with nothing behind it: back goes to the
+		# boss select, and from there to the title
 		if _current == &"loadout":
-			title_requested.emit()  # a retry opens the loadout with nothing behind it
+			show_boss_select(BossData.index_of(Game.boss_id), false)
+		elif _current == &"boss_select":
+			title_requested.emit()
 		return
 	show_screen(_history.pop_back(), false)
 
@@ -79,6 +86,11 @@ func back() -> void:
 func show_title() -> void:
 	_history.clear()
 	show_screen(&"title", false)
+
+
+func show_boss_select(selected: int, remember := true) -> void:
+	show_screen(&"boss_select", remember)
+	_boss_buttons[clampi(selected, 0, _boss_buttons.size() - 1)].grab_focus()
 
 
 func show_loadout(selected: int) -> void:
@@ -98,10 +110,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		back()
 		get_viewport().set_input_as_handled()
 		return
-	if _current == &"loadout" and event is InputEventKey and event.pressed and not event.echo:
+	if _current in [&"loadout", &"boss_select"] and event is InputEventKey and event.pressed and not event.echo:
 		var n: int = event.physical_keycode - KEY_1
-		if n >= 0 and n < _loadout_buttons.size():
-			_choose_weapon(n)
+		var count := _loadout_buttons.size() if _current == &"loadout" else _boss_buttons.size()
+		if n >= 0 and n < count:
+			if _current == &"loadout":
+				_choose_weapon(n)
+			else:
+				_choose_boss(n)
 			get_viewport().set_input_as_handled()
 			return
 	# W / S (and the left stick) move through a menu too, not only the arrows and D-pad
@@ -198,7 +214,7 @@ func _build_title() -> void:
 	var col := _screen(&"title", 0.35, false)
 	col.add_theme_constant_override("separation", 14)
 	col.add_child(_title("Darkbloodsouls Ring", 64))
-	col.add_child(_text("The Mossbound Colossus", 22, GOLD))
+	col.add_child(_text("A soulslike boss fight", 22, GOLD))
 	col.add_child(_text(" ", 10))
 	_button(col, "Fight", func() -> void: start_pressed.emit())
 	_button(col, "Settings", func() -> void: show_screen(&"settings"))
@@ -224,6 +240,32 @@ func _build_loadout() -> void:
 		col.add_child(b)
 		_loadout_buttons.append(b)
 	col.add_child(_text("W / S or arrows to choose  ·  Enter, Space or click to fight  ·  Esc back  ·  pad: D-pad, A, B", 15))
+
+
+func _build_boss_select() -> void:
+	var col := _screen(&"boss_select", 0.78)
+	col.custom_minimum_size = Vector2(660, 0)
+	col.add_child(_title("Choose your foe", 40))
+	for i in BossData.ORDER.size():
+		var b: Dictionary = BossData.BOSSES[BossData.ORDER[i]]
+		var button := Button.new()
+		button.text = "%d   %s\n      %s" % [i + 1, b.name, b.blurb]
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.custom_minimum_size = Vector2(660, 100)
+		button.add_theme_font_size_override("font_size", 17)
+		_style(button)
+		button.pressed.connect(_choose_boss.bind(i))
+		col.add_child(button)
+		_boss_buttons.append(button)
+	col.add_child(_text("W / S or arrows to choose  ·  Enter, Space or click to pick  ·  Esc back  ·  pad: D-pad, A, B", 15))
+
+
+func _choose_boss(index: int) -> void:
+	if _current != &"boss_select":
+		return
+	Sfx.play(&"ui_select")
+	boss_chosen.emit(index)
 
 
 func _choose_weapon(index: int) -> void:
@@ -340,5 +382,5 @@ func _build_controls() -> void:
 			var l := _text(r[i], 17, GOLD if r[0] == "" else (INK if i == 0 else Color(0.85, 0.82, 0.75)))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			grid.add_child(l)
-	col.add_child(_text("Transform mid-combo for a transform attack.  Shoot just before the golem's sweep or charge lands to parry it.", 15))
+	col.add_child(_text("Transform mid-combo for a transform attack.  Shoot a foe in its windup to parry: the golem's sweeps and charge,\nthe Hunter's attacks and drinks. The Hunter can do the same to you.", 15))
 	_button(col, "Back", back, 560)

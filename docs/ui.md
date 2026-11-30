@@ -8,9 +8,10 @@
 ## Flow
 
 ```
-TITLE ──Fight──▶ LOADOUT ──pick──▶ FIGHT ──death / victory──▶ OVER ──attack or roll──▶ LOADOUT
-  ▲                 │ Esc/B (no title behind it)                │ Esc ▶ pause menu
-  └─────────────────┴────────── Quit to title (reloads the scene) ◀┘
+TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pick──▶ FIGHT ──death / victory──▶ OVER
+                     │ other boss: reload ──▶ LOADOUT                                    │ attack or roll
+  ▲                  ▲                         │ Esc/B (nothing behind it) ◀─────────────┘ ▶ LOADOUT
+  └── Esc/B (nothing behind it) ◀──────────────┘                     Esc ▶ pause menu (also in OVER)
 ```
 
 - **`main.gd` holds the phase** (TITLE, LOADOUT, FIGHT, OVER) and listens to the menus' signals.
@@ -18,8 +19,11 @@ TITLE ──Fight──▶ LOADOUT ──pick──▶ FIGHT ──death / victo
   decides whether the reload opens on the title or the loadout. `Game.weapon_index` keeps the last pick.
 - **Pause** works in FIGHT and OVER, so after the fight there's still a way to the title or out of the
   game. Alt-tabbing away pauses too.
-- **Back from the loadout:** opened after a retry, the loadout has no title in its history. There,
-  Esc or B emits `title_requested`.
+- **Back with nothing behind:** opened after a retry (or a boss reload), the loadout has no history.
+  There, Esc or B shows the boss select, and from there `title_requested` reloads to the title.
+- **The boss:** `main.gd` spawns the boss `Game.boss_id` names (see [hunter.md](hunter.md)) and calls
+  `hud.bind_boss()`. Choosing the boss already in the arena goes straight to the loadout; another one
+  reloads the scene.
 
 ## Menus
 
@@ -36,6 +40,8 @@ TITLE ──Fight──▶ LOADOUT ──pick──▶ FIGHT ──death / victo
     styled box hides Godot's switch graphic.
 
 ## HUD
+
+- **The boss bar** belongs to whatever `bind_boss()` was given: its `display_name`, health and signals.
 
 - **Layout:**
   - Top left: health (rally drawn in orange after the fill), stamina, the blood bar, flasks and

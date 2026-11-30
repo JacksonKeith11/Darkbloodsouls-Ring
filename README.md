@@ -1,6 +1,7 @@
 # Darkbloodsouls Ring
 
-A Godot 4.7 soulslike boss-fight prototype: a knight against the Mossbound Colossus, a stone golem.
+A Godot 4.7 soulslike boss-fight prototype: a knight against two bosses, the Mossbound Colossus (a stone
+golem) and the Fallen Hunter (a knight with your own tools).
 It has trick weapons with two forms each in the style of Bloodborne, and rally: hit back quickly to
 win back health you just lost. It also has rolling and backstepping with invincibility frames, lock-on,
 stamina, chargeable heavy attacks, a healing flask, and a poise meter that drops the boss to one knee
@@ -48,9 +49,11 @@ builds go on GitHub releases, not in git.
 ## Menus and settings
 
 - **Title screen:** the camera circles the arena. Its buttons are Fight, Settings, Controls and Quit.
+- **Boss select:** Fight opens it. Pick the Mossbound Colossus or the Fallen Hunter (W/S, the arrows, the D-pad or
+  keys 1–2). Picking the other boss reloads the arena with it.
 - **Loadout:** pick a weapon with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a click or A.
-  Retrying after a death or a win comes straight back here with your last pick selected; Esc or B from
-  there goes to the title.
+  Retrying after a death or a win comes straight back here with your last pick and the same boss; Esc or B from
+  there goes to the boss select, then the title.
 - **Pause** (Esc / Start, or switching to another window): Resume, Settings, Controls, Restart fight, Quit to title, Quit game.
   It also works on the death and victory screens.
 - **Settings:** mouse and stick sensitivity, invert Y, camera shake, master and effects volume (shown as percentages)
@@ -108,6 +111,9 @@ wherever you aim: at your lock target, at an enemy roughly ahead, or straight ah
 - **The payoff:** walk in and press attack for the 280-damage critical hit.
 - **What can't be parried:** shooting too early does nothing special, and the slams, stomp and burst can't
   be parried at all.
+
+**The Fallen Hunter** can be parried too: shoot it in an attack's windup or while it drinks. It carries a gun as
+well: its shot in *your* attack's windup, from within 9 m, staggers you for 0.9 s.
 
 **Two-handed forms:** as in Bloodborne, they put the gun away (the HUD says "Gun holstered"), so shooting
 is part of the trade-off when you transform.
@@ -217,10 +223,32 @@ The meter refills after 5 s without being hit. When it empties, the golem drops 
 Walk up to its front and press light attack between frames 16 and 100 of the kneel to drive your weapon
 into its core: a 280-damage **critical hit**, one per stagger. The head takes 1.25× damage.
 
+### The Fallen Hunter (760 HP)
+
+A knight who came before you, in blackened armour with a red glow behind the visor. It's your own knight, driven
+by an AI instead of the controls, so it has your moves and timings. It quicksteps with i-frames, chains combos,
+charges heavies and transform-attacks with the Saw Cleaver. It also shoots, drinks and uses its weapon skill when
+its blood allows.
+- **Its hits** are scaled to 55% (a light about 18), since every one staggers you.
+- **How it fights:**
+  - It circles you at about 3.6 m, closes in or rolls in from range, and shoots or switches to the long
+    saw from mid-range.
+  - It punishes openings: you drinking, staggered, recovering from a swing or a shot.
+  - It answers your swings: often with a quickstep aside, sometimes with a gun parry if your windup is long
+    enough.
+  - Below 35% health it backs off and drinks: 2 flasks, 18% of its health each. Shoot it mid-drink.
+- **Hitting it:** light hits make it flinch, but a third flinching hit within 1.4 s doesn't: it shrugs it off
+  and quicksteps away, so it can't be stunlocked. It doesn't flinch during its heavies and skills.
+- **Poise** is 100, and it refills after 3 s without a hit. When it runs out, or when it's parried, the Hunter
+  drops to one knee for about 2.5 s. The critical hit (280) can start from 0.3 s to 2.0 s into the kneel.
+- **Phase two** starts at half health. It roars into a frenzy, untouchable while it roars. For the rest of the
+  fight it hits 25% harder, does 20% more poise damage, decides faster, dodges and parries more often, and its
+  combos run one swing longer.
+
 ## Tuning
 
-Almost everything is an exported variable. Select the Player or Golem node in `scenes/main.tscn` and
-change values in the Inspector: roll and backstep timings, i-frames, stamina costs, rally hold, drain and
+Almost everything is an exported variable. Select the Player or Golem node in `scenes/main.tscn` (or the root
+of `scenes/hunter.tscn`) and change values in the Inspector: roll and backstep timings, i-frames, stamina costs, rally hold, drain and
 ratio, transform timing, flask charges, poise, critical damage and speeds. Every weapon form's moves
 (timings, damage, poise damage, lunge, stamina, charge), reach, hitbox size and rally multiplier live in
 `scripts/weapon_data.gd`. The golem's attacks, frame windows, hitbox sizes and damage are in the tables at
@@ -237,15 +265,18 @@ Press F1 in game to see hurtboxes (blue) and live hitboxes (red).
 scenes/main.tscn        arena, lighting, player, golem, camera, HUD
 scenes/player.tscn      the knight: model, body collider, hurtbox
 scenes/golem.tscn       the golem model and its body collider
+scenes/hunter.tscn      the Fallen Hunter: the knight on the enemy layers, hitting the player's hurtbox
 scripts/player.gd       movement, roll/backstep/sprint, stamina, weapons and transforms, rally, flask, critical, lock-on, hit reactions
 scripts/weapon_data.gd  the four trick weapons: both forms' movesets, reach, hitboxes, rally
 scripts/golem.gd        AI, attacks, poise and stagger, bone-attached hit/hurtboxes, death
+scripts/hunter.gd       the Fallen Hunter: player.gd driven by an AI, with a boss's flinches, poise, kneel and frenzy
+scripts/boss_data.gd    the bosses on the boss select screen and their scenes
 scripts/hitbox.gd       damaging volume: on for active frames, one hit per target, checks in-between positions on fast swings
 scripts/hurtbox.gd      hittable volume that forwards hits to its owner's take_hit()
 scripts/camera_rig.gd   orbit and lock-on camera with a spring arm
 scripts/hud.gd          bars (rally in orange), flasks, weapon, boss bar, reticle, banners
-scripts/menus.gd        title, loadout, pause, settings and controls screens
-scripts/main.gd         runs title → loadout → fight, pause and retries
+scripts/menus.gd        title, boss select, loadout, pause, settings and controls screens
+scripts/main.gd         spawns the chosen boss; runs title → boss select → loadout → fight, pause and retries
 scripts/sfx.gd          plays sound effects, positional or flat, on the SFX bus (autoload "Sfx")
 scripts/fx.gd           hit bursts, the critical flash, quickstep mist, muzzle flash, bullet tracers
 scripts/projectile.gd   a travelling hitbox (the Moonlight Wave)
@@ -254,7 +285,7 @@ shaders/floor.gdshader  the plaza floor
 scripts/weapon_trail.gd the ribbon behind a swinging weapon
 scripts/whip_rope.gd    the whip's simulated chain
 scripts/inputs.gd       every input binding, registered in code
-scripts/game.gd         settings (saved), hit-stop, camera shake, debug boxes, the chosen weapon (autoload)
+scripts/game.gd         settings (saved), hit-stop, camera shake, debug boxes, the chosen weapon and boss (autoload)
 scripts/model_util.gd   switches on the vertex colours the Blender models use
 scripts/ui_style.gd     the look the HUD and menus share (the serif title font)
 scripts/debug_shapes.gd the see-through hit/hurtbox meshes shown with F1
@@ -276,7 +307,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 127 checks:
+The test runs 146 checks (add `-- hunter` to run only the Fallen Hunter's, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
@@ -295,15 +326,25 @@ The test runs 127 checks:
   phase-two roar, and a 60-second free fight to check it keeps mixing its moves and never gets stuck.
 - **Polish:** every sound loads, the weapon trail, the whip's curl, strafing and walking backwards, the cape
   swinging, and both heads turning to their target.
-- **Menus:** settings saving to disk, title → loadout → fight, pause, back and resume, the pause menu after the
-  fight ends, back from a post-fight loadout going to the title, and only the first ending getting a banner.
+- **Fallen Hunter:**
+  - It replaces the golem when chosen, and the boss bar names it.
+  - Flinches, and the third quick hit making it slip away.
+  - A poise break into a kneel and a critical hit, and getting back up.
+  - Parries both ways: your shot in its windup, its drink as a parry window, its shot staggering you.
+  - Its swing and shot landing, scaled.
+  - A free fight where it attacks and dodges.
+  - Drinking when low, the frenzy at half health, and its death ending the fight.
+- **Menus:** settings saving to disk, title → boss select → loadout → fight, back between them, pause, back and
+  resume, the pause menu after the fight ends, back from a post-fight loadout going to the boss select and then the
+  title, and only the first ending getting a banner.
 - **Everything else:** the flask, stamina rules, the golem's poise break and the critical hit, lock-on, one hit per attack,
   and death (which also clears the buff readout).
 
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.
 
-`res://tests/golem_shots.tscn -- <folder>` renders the golem's moves and phase two, and
+`res://tests/hunter_shots.tscn -- <folder>` renders the boss select and the Fallen Hunter (face-off, a swing, the
+kneel, the frenzy, a fight), `res://tests/golem_shots.tscn -- <folder>` the golem's moves and phase two, and
 `res://tests/arena_shots.tscn -- <folder>` the arena from four angles.
 `res://tests/shots.tscn -- <folder>` renders the menus, a weapon trail with hit sparks, the whip mid-lash,
 strafing, the critical hit and the pause menu. It needs a display, not `--headless` (see CLAUDE.md).

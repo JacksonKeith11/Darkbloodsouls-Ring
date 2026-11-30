@@ -52,6 +52,7 @@ const ANIM_MARKS := {
 	&"Spin": [0.2, 0.667, 1.0],
 	&"Transform": [0.267, 0.3, 0.5],
 	&"Shoot": [0.167, 0.2, 0.6],
+	&"Frenzy": [0.4, 0.5, 1.2],  # the Fallen Hunter's phase-two roar
 }
 
 

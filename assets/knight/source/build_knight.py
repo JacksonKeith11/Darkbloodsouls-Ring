@@ -784,6 +784,40 @@ aim = merge(BASE, {"spine": {"rot": (4, 0, -6)}, "chest": {"rot": (2, 0, -14)}, 
 recoil = merge(aim, {"upper_arm.L": {"rot": (-100, -4, 0)}, "forearm.L": {"rot": (-22, 0, 0)}, "chest": {"rot": (-2, 0, -12)}})
 make_action("Shoot", [(0, BASE), (4, aim), (5, aim), (7, recoil, "BACK", "EASE_OUT"), (11, aim), (18, BASE)])
 
+# ================================================================ the Fallen Hunter (the knight as a boss)
+# poise broken: reels, drops to one knee, holds (the critical-hit window), rises. 76 frames;
+# the game holds frames 9-60 while a critical hit can land (hunter.gd).
+kn_reel = merge(BASE, {"hips": {"loc": (0, 0.06, -0.06)}, "spine": {"rot": (-10, 0, 0)}, "chest": {"rot": (-18, 0, 0)},
+                       "head": {"rot": (-14, 0, 0)}, "upper_arm.L": {"rot": (-30, -35, 0)}, "upper_arm.R": {"rot": (-25, 35, 0)}})
+kneel = merge(BASE, {"hips": {"loc": (0, 0.04, -0.4)}, "spine": {"rot": (22, 0, 0)}, "chest": {"rot": (18, 0, 0)},
+                     "head": {"rot": (14, 0, 0)},
+                     "thigh.L": {"rot": (-85, -4, 0)}, "shin.L": {"rot": (88, 0, 0)}, "foot.L": {"rot": (-2, 0, 0)},
+                     "thigh.R": {"rot": (8, 4, 0)}, "shin.R": {"rot": (95, 0, 0)}, "foot.R": {"rot": (-50, 0, 0)},
+                     "upper_arm.R": {"rot": (-20, 12, 0)}, "forearm.R": {"rot": (-30, 0, 0)}, "hand.R": {"rot": (20, 0, 0)},
+                     "upper_arm.L": {"rot": (-35, -8, 0)}, "forearm.L": {"rot": (-40, 0, 0)}})
+kneel_b = merge(kneel, {"hips": {"loc": (0, 0.04, -0.38)}, "chest": {"rot": (14, 0, 0)}, "head": {"rot": (8, 0, 0)}})
+kn_rise = merge(BASE, {"hips": {"loc": (0, 0.02, -0.2)}, "spine": {"rot": (14, 0, 0)}, "chest": {"rot": (8, 0, 0)},
+                       "thigh.L": {"rot": (-50, -4, 0)}, "shin.L": {"rot": (60, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},
+                       "thigh.R": {"rot": (-10, 4, 0)}, "shin.R": {"rot": (50, 0, 0)}, "foot.R": {"rot": (-30, 0, 0)}})
+make_action("Kneel", [(0, BASE), (4, kn_reel), (9, kneel, "BOUNCE", "EASE_OUT"), (30, kneel_b), (52, kneel), (60, kneel),
+                      (68, kn_rise), (76, BASE)])
+
+# frenzy (phase two): crouches, then throws its arms wide and head back. 36 frames, the
+# roar lands at f12 (WeaponData.ANIM_MARKS["Frenzy"]).
+fz_crouch = merge(BASE, {"hips": {"loc": (0, 0, -0.16)}, "spine": {"rot": (24, 0, 0)}, "chest": {"rot": (20, 0, 0)},
+                         "head": {"rot": (10, 0, 0)},
+                         "thigh.L": {"rot": (-40, -4, 0)}, "shin.L": {"rot": (55, 0, 0)}, "foot.L": {"rot": (-15, 0, 0)},
+                         "thigh.R": {"rot": (-10, 4, 0)}, "shin.R": {"rot": (45, 0, 0)}, "foot.R": {"rot": (-35, 0, 0)},
+                         "upper_arm.L": {"rot": (-30, -10, 30)}, "forearm.L": {"rot": (-90, 0, 0)},
+                         "upper_arm.R": {"rot": (-30, 10, -30)}, "forearm.R": {"rot": (-90, 0, 0)}})
+fz_roar = merge(BASE, {"hips": {"loc": (0, 0, 0.02)}, "spine": {"rot": (-10, 0, 0)}, "chest": {"rot": (-18, 0, 0)},
+                       "head": {"rot": (-30, 0, 0)},
+                       "upper_arm.L": {"rot": (-40, -80, 0)}, "forearm.L": {"rot": (-20, 0, 0)},
+                       "upper_arm.R": {"rot": (-40, 80, 0)}, "forearm.R": {"rot": (-20, 0, 0)}})
+fz_shake = merge(fz_roar, {"chest": {"rot": (-15, 2, 0)}, "head": {"rot": (-27, 0, 4)}})
+make_action("Frenzy", [(0, BASE), (9, fz_crouch), (12, fz_roar, "BACK", "EASE_OUT"), (18, fz_shake), (24, fz_roar),
+                       (36, BASE)])
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export

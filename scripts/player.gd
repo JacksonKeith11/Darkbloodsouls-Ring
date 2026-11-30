@@ -37,6 +37,11 @@ const BLEND := 0.08
 @export var camera_rig: CameraRig
 ## Off while the loadout screen is up.
 @export var input_enabled := true
+## The hurtbox layers this knight's weapon, gun and waves hit: 16 (enemy hurtboxes) for the
+## player, 8 (the player's hurtbox) for the Fallen Hunter, who is this same knight.
+@export_flags_3d_physics var target_mask := 16
+## Multiplies every hit this knight deals (the Hunter hits softer than its weapon would).
+@export var damage_scale := 1.0
 
 @export_group("Movement")
 @export var run_speed := 4.8
@@ -122,6 +127,9 @@ const BLEND := 0.08
 @export var shoot_fire_at := 0.15
 @export var shoot_time := 0.55
 @export var shoot_cancel_from := 0.35
+## A shot from closer than this during your attack's windup staggers you for this long.
+@export var shot_parry_range := 9.0
+@export var shot_stagger_time := 0.9
 
 @export_group("Skills")
 ## Blood fills as you land hits and pays for weapon skills (C / Y).
@@ -279,7 +287,7 @@ func _build_weapon_slot() -> void:
 	sword_hitbox = Hitbox.new()
 	sword_hitbox.name = "WeaponHitbox"
 	sword_hitbox.collision_layer = 0
-	sword_hitbox.collision_mask = 16  # enemy_hurtbox
+	sword_hitbox.collision_mask = target_mask
 	sword_hitbox.source = self
 	var cs := CollisionShape3D.new()
 	_hitbox_shape = BoxShape3D.new()
@@ -689,9 +697,17 @@ func _on_damage_dealt(dealt: float) -> void:
 	_gain_blood(dealt * blood_per_damage)
 
 
+## Stone targets (the golem, `hit_kind = &"stone"`) chip and clack where the weapon lands;
+## a knight (the Hunter, or you) plays its own hurt sound and blood in take_hit().
+func _is_stone(hurt: Hurtbox) -> bool:
+	return hurt.target != null and hurt.target.get("hit_kind") == &"stone"
+
+
 func _on_hit_landed(hurt: Hurtbox) -> void:
 	var dealt := sword_hitbox.damage * hurt.damage_multiplier
 	_on_damage_dealt(dealt)
+	if not _is_stone(hurt):
+		return
 	Sfx.play(&"hit_stone_heavy" if dealt >= 80.0 else &"hit_stone", hurt)
 	var at := _contact_point(hurt)
 	Fx.burst(get_tree().current_scene, at, &"stone", (global_position - at).normalized() + Vector3.UP)
@@ -878,7 +894,7 @@ func _start_attack(m: Dictionary) -> void:
 	_wave_fired = false
 	_buff_applied = false
 	_fit_hitbox(m.get("reach", 1.0))
-	sword_hitbox.damage = m.damage * _buff.get("damage", 1.0)
+	sword_hitbox.damage = m.damage * _buff.get("damage", 1.0) * damage_scale
 	sword_hitbox.poise_damage = m.poise * _buff.get("poise", 1.0)
 	sword_hitbox.stagger = 1
 	sword_hitbox.knockback = 1.0
@@ -901,7 +917,7 @@ func _state_attack(delta: float) -> void:
 		else:
 			_charging_done = true
 			var bonus: float = 0.5 * (_charge / m.charge)
-			sword_hitbox.damage = m.damage * (1.0 + bonus) * _buff.get("damage", 1.0)
+			sword_hitbox.damage = m.damage * (1.0 + bonus) * _buff.get("damage", 1.0) * damage_scale
 			sword_hitbox.poise_damage = m.poise * (1.0 + bonus) * _buff.get("poise", 1.0)
 	var t := state_time - _charge
 	var active_to: float = windup + m.active
@@ -973,17 +989,18 @@ func _fire_wave(p: Dictionary) -> void:
 	var wave := Projectile.new()
 	wave.name = "MoonWave"
 	wave.collision_layer = 0
-	wave.collision_mask = 16  # enemy_hurtbox
+	wave.collision_mask = target_mask
 	wave.source = self
-	wave.damage = p.damage * _buff.get("damage", 1.0)
+	wave.damage = p.damage * _buff.get("damage", 1.0) * damage_scale
 	wave.poise_damage = p.poise * _buff.get("poise", 1.0)
 	wave.stagger = 0
 	wave.token = Time.get_ticks_usec()
 	wave.setup(_facing(), p.speed, p.range)
 	wave.landed.connect(func(hurt: Hurtbox) -> void:
 		_on_damage_dealt(wave.damage * hurt.damage_multiplier)
-		Sfx.play(&"hit_stone_heavy", hurt)
-		Fx.burst(get_tree().current_scene, hurt.global_position, &"stone"))
+		if _is_stone(hurt):
+			Sfx.play(&"hit_stone_heavy", hurt)
+			Fx.burst(get_tree().current_scene, hurt.global_position, &"stone"))
 	get_tree().current_scene.add_child(wave)
 	wave.global_position = global_position + Vector3.UP * 1.1 + _facing() * 1.2
 	Sfx.play(&"moon_wave", self)
@@ -1026,7 +1043,7 @@ func _fire() -> void:
 	if target:
 		dir = (target.get_lock_point() - muzzle).normalized()
 	var end := muzzle + dir * gun_range
-	var q := PhysicsRayQueryParameters3D.create(muzzle, end, 1 | 16)  # world, enemy hurtboxes
+	var q := PhysicsRayQueryParameters3D.create(muzzle, end, 1 | target_mask)  # the world, then whoever it can hurt
 	q.collide_with_areas = true
 	q.collide_with_bodies = true
 	q.exclude = [get_rid()]
@@ -1038,12 +1055,13 @@ func _fire() -> void:
 		end = hit.position
 		if hit.collider is Hurtbox:
 			var hurt: Hurtbox = hit.collider
-			_bullet.damage = gun_damage * _buff.get("damage", 1.0)
+			_bullet.damage = gun_damage * _buff.get("damage", 1.0) * damage_scale
 			_bullet.poise_damage = gun_poise
 			_bullet.token = Time.get_ticks_usec()
 			_bullet.global_position = end
 			hurt.receive(_bullet)
-			Fx.burst(get_tree().current_scene, end, &"stone", -dir + Vector3.UP * 0.5)
+			if _is_stone(hurt):
+				Fx.burst(get_tree().current_scene, end, &"stone", -dir + Vector3.UP * 0.5)
 			if hurt.target and hurt.target.has_method("on_shot"):
 				hurt.target.on_shot(self, muzzle.distance_to(end))
 	Fx.tracer(get_tree().current_scene, muzzle, end)
@@ -1411,3 +1429,22 @@ func _horizontal_speed() -> float:
 
 func is_alive() -> bool:
 	return state != State.DEAD
+
+
+## Where an enemy aims and locks on: the middle of the chest.
+func get_lock_point() -> Vector3:
+	return global_position + Vector3.UP * 1.2
+
+
+## Shot (by the Fallen Hunter). In an attack's windup, from close enough, the swing is
+## knocked out of your hands: a stagger, as the gun parries the golem and the Hunter.
+func on_shot(_shooter: Node3D, distance: float) -> void:
+	if state != State.ATTACK or distance > shot_parry_range or _move.get("no_hit", false):
+		return
+	if state_time - _charge >= float(_move.windup):
+		return
+	Sfx.play(&"parry", self, 2.0, 0.0)
+	Fx.burst(get_tree().current_scene, get_lock_point(), &"crit", Vector3.UP)
+	sword_hitbox.active = false
+	_fit_hitbox(1.0)
+	_stagger(shot_stagger_time, &"Hit")

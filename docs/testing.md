@@ -6,6 +6,7 @@
 | `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |
+| `tests/hunter_shots.tscn` | needs a display | the boss select, and the Fallen Hunter: face-off, swing, kneel, frenzy, fight |
 
 ## The combat test
 
@@ -23,6 +24,9 @@
   arena wall now and then, and fail on some runs only.
 - **Driving the player:** use `player.request(&"attack")` etc., or `Input.action_press()` for held input
   (movement, a charged heavy).
+- **The Fallen Hunter's checks** (`_hunter_checks()`, run alone with `-- hunter`) use a third `main.tscn`
+  with `Game.boss_id = &"hunter"`. `_hreset(distance)` resets both knights. The test sets
+  `Game.boss_id` back to the golem at the start and the end.
 - **The menu checks** use a second `main.tscn` instance (`m2`) with menus on, and a standalone
   `menus.gd` for the loadout's back button.
 - **New mechanics:** add a check for each one, printed with `_check(ok, "what it proves (value)")`.

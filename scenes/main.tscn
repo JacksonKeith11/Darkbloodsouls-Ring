@@ -105,10 +105,9 @@ margin = 0.2
 current = true
 fov = 65.0
 
-[node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("player", "golem", "camera_rig")]
+[node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("player", "camera_rig")]
 script = ExtResource("5_hud")
 player = NodePath("../Player")
-golem = NodePath("../Golem")
 camera_rig = NodePath("../CameraRig")
 
 [node name="Menus" type="CanvasLayer" parent="."]

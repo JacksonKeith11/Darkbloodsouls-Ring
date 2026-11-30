@@ -31,6 +31,10 @@ enum State { DORMANT, CHASE, ATTACK, RECOVER, STAGGERED, DEAD }
 const FPS := 30.0
 
 @export var player: Player
+## Shown on the boss bar.
+@export var display_name := "The Mossbound Colossus"
+## What a weapon striking it sounds and looks like (player.gd reads this).
+var hit_kind := &"stone"
 @export var max_health := 1300.0
 @export var walk_speed := 2.1
 ## Radians per second while walking.

@@ -9,9 +9,9 @@
 |---|---|---|
 | 1 world | 1 | floor, invisible boundary wall |
 | 2 player_body | 2 | the knight's CharacterBody3D (mask: world, enemy body) |
-| 3 enemy_body | 4 | the golem's CharacterBody3D (mask: world, player body) |
-| 4 player_hurtbox | 8 | the knight's Hurtbox; the golem's hitboxes mask this |
-| 5 enemy_hurtbox | 16 | the golem's hurtboxes; the weapon, wave and gun ray mask this |
+| 3 enemy_body | 4 | the golem's and the Hunter's CharacterBody3D (mask: world, player body) |
+| 4 player_hurtbox | 8 | the knight's Hurtbox; the golem's hitboxes and the Hunter's weapon, wave and gun mask this |
+| 5 enemy_hurtbox | 16 | the golem's and the Hunter's hurtboxes; the player's weapon, wave and gun ray mask this |
 
 ## How it works
 

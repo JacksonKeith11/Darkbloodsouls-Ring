@@ -6,9 +6,9 @@ extends CanvasLayer
 signal retry_ready
 
 @export var player: Player
-@export var golem: Golem
 @export var camera_rig: CameraRig
-@export var boss_name := "The Mossbound Colossus"
+## The boss this fight is against (a Golem or a Hunter); main.gd calls bind_boss().
+var boss: Node3D
 
 var hp_bar: StatBar
 var st_bar: StatBar
@@ -26,7 +26,7 @@ var skill_label: Label
 var buff_label: Label
 var weapon_label: Label
 var _serif: SystemFont
-## Only the first ending gets a banner (a Moonlight Wave can still fell the golem after you die).
+## Only the first ending gets a banner (a Moonlight Wave can still fell the boss after you die).
 var _outcome_shown := false
 
 
@@ -84,12 +84,11 @@ func _ready() -> void:
 	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_box.visible = false
 	root.add_child(boss_box)
-	boss_label = _label(boss_name, 24, Color(0.93, 0.89, 0.8), _serif)
+	boss_label = _label("", 24, Color(0.93, 0.89, 0.8), _serif)
 	boss_box.add_child(boss_label)
 	boss_bar = StatBar.new()
 	boss_bar.fill = Color(0.55, 0.08, 0.06)
 	boss_box.add_child(boss_bar)
-	boss_bar.set_values(golem.health, golem.max_health)
 
 	banner = ColorRect.new()
 	banner.color = Color(0, 0, 0, 0.6)
@@ -119,12 +118,20 @@ func _ready() -> void:
 	player.buff_changed.connect(func(n: String, left: float) -> void:
 		buff_label.text = "%s  %ds" % [n, ceili(left)] if left > 0.0 else "")
 	player.refused.connect(_on_refused)
-	golem.health_changed.connect(boss_bar.set_values)
-	golem.awakened.connect(_on_boss_awake)
-	golem.died.connect(_on_boss_died)
-	golem.phase_changed.connect(_on_boss_phase)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
+
+
+## Show this boss's name and health, and follow its signals (health_changed, awakened, died,
+## phase_changed: the Golem and the Hunter both have them).
+func bind_boss(b: Node3D) -> void:
+	boss = b
+	boss_label.text = b.display_name
+	boss_bar.set_values(b.health, b.max_health)
+	b.health_changed.connect(boss_bar.set_values)
+	b.awakened.connect(_on_boss_awake)
+	b.died.connect(_on_boss_died)
+	b.phase_changed.connect(_on_boss_phase)
 
 
 func _label(text: String, size: int, color: Color, font: Font = null) -> Label:

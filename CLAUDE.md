@@ -9,7 +9,8 @@ design numbers and the layout; this file covers how to work on it.
 
 - Work so far has been committed and pushed straight to `main`. There's no CI yet.
 - Run the combat test before every push. It must end `RESULT: 0 failure(s)`:
-  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 4 minutes, 120+ checks).
+  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 5 minutes, 145+ checks; `-- hunter`
+  runs only the Fallen Hunter's).
 - When a change alters a design number, a control or how something works, update README.md in the same
   commit. Add a check to `tests/combat_test.gd` for each new mechanic.
 - When a change alters how an area works or turns up a new gotcha, update its doc (below) in the same commit.
@@ -26,6 +27,7 @@ front. Read the matching one before changing something in that area:
 | `player.gd`: states, movement, dodging, stamina, rally, flask, critical hits, lock-on, soft-lock | `docs/player.md` |
 | `weapon_data.gd`, weapon forms and movesets, skills and blood, the gun, `projectile.gd`, `whip_rope.gd`, `weapon_trail.gd`, `build_weapons.py` | `docs/weapons.md` |
 | `golem.gd`: AI, the attack table, phase two, poise, parries | `docs/golem.md` |
+| `hunter.gd`, `hunter.tscn`, `boss_data.gd`, boss spawning, adding a boss | `docs/hunter.md` |
 | `hitbox.gd`, `hurtbox.gd`, `debug_shapes.gd`, physics layers, tokens | `docs/hitboxes.md` |
 | `main.gd` (game flow), `menus.gd`, `hud.gd`, `stat_bar.gd`, `game.gd` (settings, hit-stop), `ui_style.gd` | `docs/ui.md` |
 | `camera_rig.gd`, `inputs.gd`, bindings | `docs/camera-input.md` |
