@@ -176,6 +176,12 @@ def build_all():
         save(f"player_hurt_{v}", mix((metal, 0.6, 0), (thump(0.2, 120, 60, 0.05), 0.8, 0),
                                      (env(bandpass(noise(0.12, rng), 300, 2500), 0.001, 0.03), 0.6, 0)))
 
+    for v in (1, 2):
+        # quickstep: a short, airy rush with a soft scuff as it lands
+        rng = random.Random(170 + v)
+        save(f"quickstep_{v}", mix((whoosh(rng, 0.24, 900, 3800 + v * 300, 1500, 0.3), 0.8, 0),
+                                   (env(lowpass(noise(0.08, rng), 1200), 0.003, 0.02), 0.35, 0.17)))
+
     rng = random.Random(1)
     save("hit_stone_heavy", mix((thump(0.4, 90, 40, 0.12), 1.0, 0),
                                 (env(lowpass(noise(0.3, rng), 1400), 0.001, 0.07), 1.0, 0),

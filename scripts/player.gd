@@ -2,7 +2,9 @@ class_name Player
 extends CharacterBody3D
 ## The player knight.
 ##
-## Souls-style controls: tap roll to roll (no stick input: backstep), hold it to sprint;
+## Souls-style controls: tap roll to dodge, hold it to sprint. Dodging is Bloodborne's:
+## a roll when not locked on (no stick input: backstep), and while locked on a quickstep,
+## a fast low dash sideways or back (straight forward still rolls).
 ## stamina gates rolling, sprinting and attacking; trick weapons (scripts/weapon_data.gd)
 ## with a light combo, a chargeable heavy and a transform that swaps form, mid-combo as a
 ## transform attack; rally (win back health you just lost by hitting back); a healing
@@ -21,7 +23,7 @@ signal weapon_changed(weapon: StringName, form: StringName)
 signal lock_changed(target: Node3D)
 signal died
 
-enum State { MOVE, ROLL, BACKSTEP, ATTACK, TRANSFORM, DRINK, CRITICAL, STAGGER, DEAD }
+enum State { MOVE, ROLL, BACKSTEP, QUICKSTEP, ATTACK, TRANSFORM, DRINK, CRITICAL, STAGGER, DEAD }
 
 const DEG := PI / 180.0
 const BLEND := 0.08
@@ -55,6 +57,19 @@ const BLEND := 0.08
 ## From here a buffered roll or attack cancels the roll's recovery.
 @export var roll_cancel_from := 0.44
 @export var roll_cost := 16.0
+
+@export_group("Quickstep")
+## Locked on, a dodge is a quickstep unless you're heading straight at the target.
+@export var quickstep_when_locked := true
+## Within this angle of the target, a locked-on dodge is still a roll.
+@export var quickstep_forward_cone_deg := 30.0
+@export var quickstep_distance := 2.7
+@export var quickstep_move_time := 0.2
+@export var quickstep_time := 0.36
+@export var quickstep_iframes_from := 0.02
+@export var quickstep_iframes_to := 0.2
+@export var quickstep_cancel_from := 0.26
+@export var quickstep_cost := 13.0
 
 @export_group("Backstep")
 @export var backstep_distance := 1.8
@@ -248,6 +263,8 @@ func _physics_process(delta: float) -> void:
 			_state_roll(delta)
 		State.BACKSTEP:
 			_state_backstep(delta)
+		State.QUICKSTEP:
+			_state_quickstep(delta)
 		State.ATTACK:
 			_state_attack(delta)
 		State.TRANSFORM:
@@ -336,10 +353,7 @@ func _try_actions(allow_roll: bool, allow_attack: bool, in_combo := false) -> bo
 		&"roll":
 			if allow_roll and stamina > 0.0:
 				_buffered = &""
-				if _move_input().length() > 0.1:
-					_start_roll()
-				else:
-					_start_backstep()
+				_dodge()
 				return true
 		&"attack":
 			if allow_attack and stamina > 0.0:
@@ -396,7 +410,7 @@ func _tick_stamina(delta: float) -> void:
 		_regen_wait = regen_delay * 0.5
 		if stamina <= 0.0:
 			_sprint_spent = true
-	elif state in [State.ROLL, State.BACKSTEP, State.ATTACK, State.CRITICAL]:
+	elif state in [State.ROLL, State.BACKSTEP, State.QUICKSTEP, State.ATTACK, State.CRITICAL]:
 		pass
 	else:
 		_regen_wait -= delta
@@ -509,6 +523,56 @@ func _locomotion(hv: Vector3, sprint: bool) -> void:
 		if _last_step_half != -1 and half != _last_step_half:
 			Sfx.play(&"footstep", self, -4.0 if sprint else -9.0, 0.1)
 		_last_step_half = half
+
+
+## Bloodborne's dodge: locked on, quickstep (unless heading straight at the target, which
+## rolls); not locked on, roll. With no stick input: a backward quickstep when locked on,
+## the backstep otherwise.
+func _dodge() -> void:
+	var input := _move_input()
+	var locked := lock_target != null and quickstep_when_locked
+	if input.length() <= 0.1:
+		if locked:
+			_start_quickstep(-_facing())
+		else:
+			_start_backstep()
+		return
+	if locked:
+		var to: Vector3 = lock_target.get_lock_point() - global_position
+		to.y = 0.0
+		if to.length() < 0.01 or input.angle_to(to.normalized()) > deg_to_rad(quickstep_forward_cone_deg):
+			_start_quickstep(input)
+			return
+	_start_roll()
+
+
+func _start_quickstep(dir: Vector3) -> void:
+	_spend(quickstep_cost)
+	_move_dir = dir.normalized()
+	sword_hitbox.active = false
+	# keep facing the target; pick the animation from the dash direction relative to it
+	var local := model.global_basis.inverse() * _move_dir
+	var which := "B" if local.z > absf(local.x) else ("R" if local.x > 0.0 else "L")
+	var prefix := "TwoH_" if form_data().two_handed else ""
+	_anim_name = &""
+	_enter(State.QUICKSTEP)
+	_play(StringName(prefix + "Quickstep" + which))
+	Sfx.play(&"quickstep", self, -2.0)
+	Fx.burst(get_tree().current_scene, global_position + Vector3.UP * 0.6, &"mist")
+
+
+func _state_quickstep(delta: float) -> void:
+	_travel(_move_dir, quickstep_distance, quickstep_move_time)
+	if lock_target:
+		_face_toward(lock_target.get_lock_point() - global_position, delta)
+	_sync(_anim_name, [quickstep_time], [0.467])
+	# the haze it leaves along the way
+	if state_time - get_physics_process_delta_time() < 0.1 and state_time >= 0.1:
+		Fx.burst(get_tree().current_scene, global_position + Vector3.UP * 0.6, &"mist")
+	if state_time >= quickstep_cancel_from and _try_actions(true, true):
+		return
+	if state_time >= quickstep_time:
+		_enter(State.MOVE)
 
 
 func _start_roll() -> void:
@@ -783,6 +847,8 @@ func is_invulnerable() -> bool:
 			return state_time >= iframes_from and state_time < iframes_to
 		State.BACKSTEP:
 			return state_time >= 0.02 and state_time < backstep_iframes_to
+		State.QUICKSTEP:
+			return state_time >= quickstep_iframes_from and state_time < quickstep_iframes_to
 		State.STAGGER:
 			return _stagger_len >= knockdown_time and state_time > 0.15  # no hits while knocked down
 		State.CRITICAL, State.DEAD:

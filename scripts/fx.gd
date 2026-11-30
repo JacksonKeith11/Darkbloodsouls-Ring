@@ -4,10 +4,13 @@ extends RefCounted
 ##   Fx.burst(get_tree().current_scene, point, &"stone")   # chips off the golem
 ##   &"blood"  the knight being hit
 ##   &"crit"   a critical hit: a big spray of chips and sparks with a flash of light
+##   &"mist"   the faint grey haze a quickstep leaves behind
 
 
 static func burst(parent: Node, at: Vector3, kind: StringName, toward := Vector3.UP) -> void:
 	match kind:
+		&"mist":
+			_mist(parent, at)
 		&"stone":
 			_spray(parent, at, toward, Color(0.36, 0.34, 0.31), 14, 0.07, 3.0, 6.5, 0.7)
 			_spray(parent, at, toward, Color(1.0, 0.6, 0.2), 8, 0.025, 4.0, 8.0, 0.35, true)
@@ -25,6 +28,53 @@ static func burst(parent: Node, at: Vector3, kind: StringName, toward := Vector3
 			var t := light.create_tween()
 			t.tween_property(light, "light_energy", 0.0, 0.5)
 			t.tween_callback(light.queue_free)
+
+
+static func _mist(parent: Node, at: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.6, 0.6)
+	p.mesh = q
+	# a soft round puff: a radial gradient that fades to nothing at the edge
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.width = 64
+	tex.height = 64
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = tex
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	p.material_override = mat
+	p.amount = 10
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.lifetime = 0.55
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.35
+	p.direction = Vector3.UP
+	p.spread = 90.0
+	p.initial_velocity_min = 0.2
+	p.initial_velocity_max = 0.8
+	p.gravity = Vector3(0, 0.4, 0)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.6
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.72, 0.74, 0.8, 0.22))
+	ramp.set_color(1, Color(0.72, 0.74, 0.8, 0.0))
+	p.color_ramp = ramp
+	parent.add_child(p)
+	p.global_position = at
+	p.emitting = true
+	p.get_tree().create_timer(0.9).timeout.connect(p.queue_free)
 
 
 static func _spray(parent: Node, at: Vector3, toward: Vector3, color: Color, amount: int, size: float,

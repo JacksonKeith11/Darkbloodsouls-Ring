@@ -69,6 +69,55 @@ func _ready() -> void:
 	await _seconds(0.5)
 	_check((player.global_position - start).dot(golem._forward()) > 1.2, "the backstep moves away")
 
+	# --- Bloodborne's dodge: locked on, it's a quickstep
+	await _reset(4.0)
+	_lock(true)
+	var qs_start := player.global_position
+	Input.action_press("move_left")
+	player.request(&"roll")
+	await _frames(2)
+	Input.action_release("move_left")
+	_check(player.state == Player.State.QUICKSTEP and player._anim_name == &"QuickstepL",
+		"locked on, dodging sideways quicksteps (%s)" % player._anim_name)
+	await _seconds(0.4)
+	var qs_moved := (player.global_position - qs_start).length()
+	_check(qs_moved > 2.2 and qs_moved < 3.2, "the quickstep covers about 2.7 m (%.2f m)" % qs_moved)
+	_check(player.state == Player.State.MOVE, "and is over in about a third of a second")
+	await _reset(4.0)
+	_lock(true)
+	player.request(&"roll")
+	await _frames(2)
+	_check(player.state == Player.State.QUICKSTEP and player._anim_name == &"QuickstepB", "locked on with no direction, it quicksteps back")
+	await _reset(4.0)
+	_lock(true)
+	await _roll_forward()
+	_check(player.state == Player.State.ROLL, "locked on, dodging straight at the target still rolls")
+	await _reset(4.0, &"saw_cleaver", 1)
+	_lock(true)
+	Input.action_press("move_right")
+	player.request(&"roll")
+	await _frames(2)
+	Input.action_release("move_right")
+	_check(player._anim_name == &"TwoH_QuickstepR", "two-handed forms quickstep two-handed (%s)" % player._anim_name)
+	await _reset(2.8)
+	_lock(true)
+	golem.start_attack(&"Slam")
+	await _seconds(44.0 / 30.0 - 0.04)
+	Input.action_press("move_left")
+	player.request(&"roll")
+	await _frames(2)
+	Input.action_release("move_left")
+	await _seconds(1.0)
+	_check(player.health == player.max_health, "a timed quickstep dodges the slam (hp %d)" % player.health)
+	_lock(false)
+	await _reset(4.0)
+	golem._rolls.clear()
+	_lock(true)
+	player.request(&"roll")
+	await _seconds(0.5)
+	_check(golem.recent_rolls() == 1, "the golem counts quicksteps as dodges")
+	_lock(false)
+
 	# --- every weapon form lands its light attack from close range
 	for w in WeaponData.ORDER:
 		for f in 2:
@@ -421,6 +470,11 @@ func _ready() -> void:
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)
+
+
+func _lock(on: bool) -> void:
+	if (player.lock_target != null) != on:
+		player.toggle_lock()
 
 
 func _roll_forward() -> void:

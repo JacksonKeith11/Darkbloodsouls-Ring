@@ -23,7 +23,7 @@ templates when Godot asks).
 |---|---|---|
 | Move | WASD | Left stick |
 | Camera | Mouse | Right stick |
-| Roll / sprint | Space: tap to roll, hold to sprint. With no direction held, a tap backsteps | B, the same way |
+| Dodge / sprint | Space: tap to dodge, hold to sprint. Locked on, a dodge is a quickstep | B, the same way |
 | Light attack | Left click | RB |
 | Heavy attack | Shift + left click (hold to charge) | RT (hold to charge) |
 | Transform weapon | Right click or F (mid-combo: transform attack) | LB |
@@ -83,10 +83,18 @@ Taking another hit replaces whatever orange was left with the new loss.
 
 ## How it plays
 
+- **Dodging works like Bloodborne's:**
+  - **Locked on:** a dodge is a **quickstep**, a fast, low 2.7 m dash in the direction you're pushing,
+    still facing your target. It takes 0.36 s, you're invincible from 0.02 s to 0.2 s, it can chain into
+    another dodge or an attack from 0.26 s, and it costs 13 stamina. It leaves a faint grey mist.
+  - **Locked on with no direction held:** a quickstep backwards.
+  - **Locked on, pushing straight at the target** (within 30°): a roll.
+  - **Not locked on:** a roll, or the backstep with no direction held.
+  - Turn off `quickstep_when_locked` on the Player node to roll everywhere.
 - **Roll:** a snappy roll (0.56 s). You're invincible from 0.03 s to 0.33 s. The roll's recovery can be
   cancelled into another roll or an attack from 0.44 s. It costs 16 stamina. Rolls trigger when you release
   the button, so the same button can sprint while held.
-- **Backstep:** tapping roll with no direction held hops 1.8 m back. You're invincible until 0.2 s. It costs 10 stamina.
+- **Backstep** (not locked on): tapping dodge with no direction held hops 1.8 m back. You're invincible until 0.2 s. It costs 10 stamina.
 - **Input buffer:** a roll, attack, transform or drink pressed up to 0.3 s early still comes out.
 - **Stamina:** 100. It refills at 50 per second after a 0.6 s pause, or a longer one if you run it dry. With an
   empty bar you can't roll or attack.
@@ -184,8 +192,9 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 81 checks:
-- **Dodging:** well-timed and early rolls, the backstep.
+The test runs 89 checks:
+- **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
+  back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
   transform attacks, the whip out-reaching the cane, heavy and charged heavy damage.
 - **Rally:** gaining it, winning it back, draining, being replaced.

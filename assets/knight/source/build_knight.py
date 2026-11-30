@@ -597,6 +597,51 @@ strafe("StrafeR", BASE, True)
 strafe("TwoH_StrafeL", TWO, False)
 strafe("TwoH_StrafeR", TWO, True)
 
+# ================================================================ quickstep (Bloodborne's locked-on dodge)
+# A low, fast dash: push off, glide with the feet tucked, land wide, recover. 14 frames
+# (the game plays it in 0.36 s). Left, right (mirrored) and back; forward is still a roll.
+QS_LEFT = [  # frames 2, 6, 10: dashing to its left (+X)
+    ({"hips": {"loc": (0, 0, -0.16)},
+      "thigh.L": {"rot": (-6, -24, 0)}, "shin.L": {"rot": (20, 0, 0)}, "foot.L": {"rot": (-6, 24, 0)},
+      "thigh.R": {"rot": (-10, -8, 0)}, "shin.R": {"rot": (38, 0, 0)}, "foot.R": {"rot": (-28, 8, 0)}}, 10),
+    ({"hips": {"loc": (0, 0, -0.21)},
+      "thigh.L": {"rot": (-22, -12, 0)}, "shin.L": {"rot": (44, 0, 0)}, "foot.L": {"rot": (-22, 12, 0)},
+      "thigh.R": {"rot": (-16, -12, 0)}, "shin.R": {"rot": (44, 0, 0)}, "foot.R": {"rot": (-28, 12, 0)}}, 15),
+    ({"hips": {"loc": (0, 0, -0.18)},
+      "thigh.L": {"rot": (-8, -26, 0)}, "shin.L": {"rot": (26, 0, 0)}, "foot.L": {"rot": (-18, 26, 0)},
+      "thigh.R": {"rot": (-4, 6, 0)}, "shin.R": {"rot": (22, 0, 0)}, "foot.R": {"rot": (-18, -6, 0)}}, 6),
+]
+QS_BACK = [
+    ({"hips": {"loc": (0, 0, -0.15)},
+      "thigh.L": {"rot": (-26, -3, 0)}, "shin.L": {"rot": (46, 0, 0)}, "foot.L": {"rot": (-20, 0, 0)},
+      "thigh.R": {"rot": (20, 3, 0)}, "shin.R": {"rot": (16, 0, 0)}, "foot.R": {"rot": (-36, 0, 0)}}, 14),
+    ({"hips": {"loc": (0, 0, -0.21)},
+      "thigh.L": {"rot": (-32, -3, 0)}, "shin.L": {"rot": (52, 0, 0)}, "foot.L": {"rot": (-20, 0, 0)},
+      "thigh.R": {"rot": (-4, 3, 0)}, "shin.R": {"rot": (52, 0, 0)}, "foot.R": {"rot": (-48, 0, 0)}}, 18),
+    ({"hips": {"loc": (0, 0, -0.17)},
+      "thigh.L": {"rot": (-30, -3, 0)}, "shin.L": {"rot": (44, 0, 0)}, "foot.L": {"rot": (-14, 0, 0)},
+      "thigh.R": {"rot": (26, 3, 0)}, "shin.R": {"rot": (20, 0, 0)}, "foot.R": {"rot": (-46, 0, 0)}}, 8),
+]
+
+def quickstep(name, stance, keys, axis, sign):
+    """keys: (legs, lean) for frames 2, 6, 10. axis 1 leans sideways (Y), 0 forward (X)."""
+    poses = [(0, stance)]
+    for frame, (legs, lean) in zip((2, 6, 10), keys):
+        p = merge(upper_body(stance), legs)
+        for bone, k in (("spine", 1.0), ("chest", 0.7)):
+            r = list(stance.get(bone, {}).get("rot", (0, 0, 0)))
+            r[axis] += lean * k * sign
+            p[bone] = {"rot": tuple(r)}
+        poses.append((frame, p))
+    poses.append((14, stance))
+    make_action(name, poses)
+
+QS_RIGHT = [(flip(legs), lean) for legs, lean in QS_LEFT]
+for prefix, stance in (("", BASE), ("TwoH_", TWO)):
+    quickstep(prefix + "QuickstepL", stance, QS_LEFT, 1, 1.0)
+    quickstep(prefix + "QuickstepR", stance, QS_RIGHT, 1, -1.0)
+    quickstep(prefix + "QuickstepB", stance, QS_BACK, 0, 1.0)
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export

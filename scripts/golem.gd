@@ -363,7 +363,8 @@ func _awaken() -> void:
 func _watch_player(delta: float) -> void:
 	if player == null:
 		return
-	if player.state == Player.State.ROLL and _last_player_state != Player.State.ROLL:
+	var dodging := player.state in [Player.State.ROLL, Player.State.QUICKSTEP, Player.State.BACKSTEP]
+	if dodging and _last_player_state != player.state:
 		_rolls.append(_clock)
 	_last_player_state = player.state
 	while not _rolls.is_empty() and _clock - _rolls[0] > 3.0:
