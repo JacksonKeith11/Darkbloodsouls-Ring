@@ -18,7 +18,6 @@ var boss_label: Label
 var banner: ColorRect
 var banner_label: Label
 var prompt: Label
-var hints: Label
 var reticle: Control
 var flask_label: Label
 var bullets_label: Label
@@ -105,11 +104,6 @@ func _ready() -> void:
 	prompt.visible = false
 	root.add_child(prompt)
 
-	hints = _label("WASD move  ·  Space dodge (hold: sprint)  ·  LMB attack  ·  Shift+LMB heavy  ·  RMB / F transform  ·  E shoot  ·  C skill  ·  R flask  ·  MMB / Q lock on (wheel: switch)  ·  Esc pause\n"
-		+ "Pad: stick move  ·  B dodge  ·  RB attack  ·  RT heavy  ·  LB transform  ·  LT shoot  ·  Y skill  ·  X flask  ·  R3 lock on (flick: switch)  ·  Start pause", 14, Color(0.85, 0.82, 0.75, 0.6))
-	root.add_child(hints)
-	Game.settings_changed.connect(_apply_settings)
-	_apply_settings()
 
 	player.health_changed.connect(hp_bar.set_values)
 	player.stamina_changed.connect(st_bar.set_values)
@@ -165,7 +159,7 @@ func _update_skill() -> void:
 		return
 	var s: Dictionary = player.skill_data()
 	var ready: bool = player.blood >= s.blood
-	skill_label.text = "Skill (C / Y): %s  ·  %d blood" % [s.name, int(s.blood)]
+	skill_label.text = "Skill: %s  ·  %d blood" % [s.name, int(s.blood)]
 	skill_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4) if ready else Color(0.85, 0.82, 0.75, 0.6))
 
 
@@ -178,10 +172,6 @@ func _update_bullets() -> void:
 	else:
 		bullets_label.text = "Bullets  %d" % player.bullets
 		bullets_label.add_theme_color_override("font_color", Color(0.82, 0.84, 0.88))
-
-
-func _apply_settings() -> void:
-	hints.visible = Game.settings.show_hints
 
 
 func _layout() -> void:
@@ -198,7 +188,6 @@ func _layout() -> void:
 	banner_label.size = banner.size
 	prompt.position = Vector2(0, vp.y * 0.5 + 110.0)
 	prompt.size = Vector2(vp.x, 30)
-	hints.position = Vector2(36, vp.y - 160.0) if boss_box.visible else Vector2(36, vp.y - 64.0)
 
 
 func _process(_delta: float) -> void:

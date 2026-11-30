@@ -15,7 +15,6 @@ const DEFAULTS := {
 	"master_volume": 0.8,       # 0..1
 	"sfx_volume": 1.0,          # 0..1
 	"fullscreen": false,
-	"show_hints": true,
 	"camera_shake": 1.0,        # multiplier
 }
 

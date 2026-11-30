@@ -41,8 +41,9 @@ templates when Godot asks).
 - **Loadout:** pick a weapon with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a click or A.
   Retrying after a death or a win comes straight back here with your last pick selected.
 - **Pause** (Esc / Start, or switching to another window): Resume, Settings, Controls, Restart fight, Quit to title, Quit game.
-- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master and effects volume, fullscreen,
-  and whether the control hints show. They're saved to `user://settings.cfg`.
+- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master and effects volume and fullscreen.
+  They're saved to `user://settings.cfg`.
+- **Controls:** the full key and button list, on the title and pause menus. It isn't shown during the fight.
 
 Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepad.
 
