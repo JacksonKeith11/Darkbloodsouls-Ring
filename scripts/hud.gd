@@ -21,8 +21,9 @@ var banner: ColorRect
 var banner_label: Label
 var prompt: Label
 var reticle: Control
-var flask_label: Label
-var bullets_label: Label
+## The quick items: the flask and the gun's bullets, drawn as framed slots (item_slot.gd).
+var flask_slot: ItemSlot
+var bullet_slot: ItemSlot
 var blood_bar: StatBar
 var skill_label: Label
 var buff_label: Label
@@ -97,21 +98,24 @@ func _ready() -> void:
 	blood_bar.size = Vector2(player.max_blood * 2.2, 7)
 	root.add_child(blood_bar)
 	blood_bar.set_values(player.blood, player.max_blood)
-	flask_label = _label("", 20, Color(1.0, 0.72, 0.36))
-	flask_label.position = Vector2(36, 80)
-	root.add_child(flask_label)
+	# the quick items under the bars, the weapon and its skill beside them
+	flask_slot = ItemSlot.new()
+	flask_slot.kind = &"flask"
+	flask_slot.position = Vector2(36, 86)
+	root.add_child(flask_slot)
 	_set_flasks(player.flasks)
-	bullets_label = _label("", 18, Color(0.82, 0.84, 0.88))
-	bullets_label.position = Vector2(220, 82)
-	root.add_child(bullets_label)
+	bullet_slot = ItemSlot.new()
+	bullet_slot.kind = &"bullets"
+	bullet_slot.position = Vector2(110, 86)
+	root.add_child(bullet_slot)
 	weapon_label = _label("", 18, Color(0.9, 0.86, 0.78), _serif)
-	weapon_label.position = Vector2(36, 106)
+	weapon_label.position = Vector2(190, 88)
 	root.add_child(weapon_label)
 	skill_label = _label("", 15, Color(0.85, 0.82, 0.75, 0.8))
-	skill_label.position = Vector2(36, 130)
+	skill_label.position = Vector2(190, 112)
 	root.add_child(skill_label)
 	buff_label = _label("", 16, Color(1.0, 0.62, 0.3))
-	buff_label.position = Vector2(36, 152)
+	buff_label.position = Vector2(190, 134)
 	root.add_child(buff_label)
 	_set_weapon(player.weapon, player.form)
 	hp_bar.set_values(player.health, player.max_health)
@@ -150,7 +154,7 @@ func _ready() -> void:
 	root.add_child(prompt)
 
 	_team_box = VBoxContainer.new()
-	_team_box.position = Vector2(36, 180)
+	_team_box.position = Vector2(36, 176)
 	_team_box.add_theme_constant_override("separation", 4)
 	_team_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_team_box)
@@ -259,7 +263,7 @@ func _label(text: String, size: int, color: Color, font: Font = null) -> Label:
 
 
 func _set_flasks(count: int) -> void:
-	flask_label.text = "Flask  " + "●".repeat(count) + "○".repeat(maxi(player.max_flasks - count, 0))
+	flask_slot.set_count(count, player.max_flasks)
 
 
 func _set_weapon(weapon: StringName, form: StringName) -> void:
@@ -285,12 +289,8 @@ func _update_skill() -> void:
 func _update_bullets() -> void:
 	if player.weapon == &"":
 		return
-	if player.gun_away():
-		bullets_label.text = "Gun holstered"
-		bullets_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.62, 0.7))
-	else:
-		bullets_label.text = "Bullets  %d" % player.bullets
-		bullets_label.add_theme_color_override("font_color", Color(0.82, 0.84, 0.88))
+	bullet_slot.set_stowed(player.gun_away())
+	bullet_slot.set_count(player.bullets, player.max_bullets)
 
 
 ## A press that couldn't happen: flash the readout that says why.
@@ -300,12 +300,15 @@ func _on_refused(reason: StringName) -> void:
 		&"blood":
 			c = blood_bar
 		&"bullets", &"gun_holstered":
-			c = bullets_label
+			c = bullet_slot
 		&"flasks":
-			c = flask_label
+			c = flask_slot
 		_:
 			return
 	Sfx.play(&"ui_back", null, -14.0, 0.0)
+	if c is ItemSlot:
+		c.flash()
+		return
 	var t := c.create_tween()
 	c.modulate = Color(1.0, 0.35, 0.3)
 	t.tween_property(c, "modulate", Color.WHITE, 0.35)

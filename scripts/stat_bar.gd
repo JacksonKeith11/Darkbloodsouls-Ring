@@ -57,6 +57,11 @@ func _draw() -> void:
 			var extra_w := w * clampf((value + extra) / max_value, 0, 1) - fill_w
 			draw_rect(Rect2(inner.position + Vector2(fill_w, 0), Vector2(extra_w, inner.size.y)), extra_color)
 		draw_rect(Rect2(inner.position, Vector2(fill_w, inner.size.y)), fill)
+		# a lit top edge and a shaded bottom one, so the fill reads as a rounded bar
+		if fill_w > 1.0:
+			draw_rect(Rect2(inner.position, Vector2(fill_w, maxf(1.0, inner.size.y * 0.3))), Color(1, 1, 1, 0.16))
+			draw_rect(Rect2(inner.position + Vector2(0, inner.size.y * 0.78), Vector2(fill_w, inner.size.y * 0.22)), Color(0, 0, 0, 0.22))
+			draw_rect(Rect2(inner.position + Vector2(fill_w - 1.5, 0), Vector2(1.5, inner.size.y)), fill.lightened(0.45))  # its leading edge
 	if mark >= 0.0 and max_value > 0.0:
 		var x := inner.position.x + w * clampf(mark / max_value, 0, 1)
 		draw_line(Vector2(x, r.position.y - 2), Vector2(x, r.end.y + 2), Color(1, 0.9, 0.75, 0.85), 2.0)

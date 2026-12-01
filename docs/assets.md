@@ -42,6 +42,10 @@ The regenerate commands are in CLAUDE.md.
     handles then give it speed, which skews the segment the same way, so `strike()` flattens the hit
     key's handles.
   - A key's interpolation shapes the segment *after* it, so put easing on the key that starts the move.
+- **The knight's reactions** keep the lengths the game syncs them to (Hit 14 f over `stagger_time`, Knockdown 35 f over
+  `knockdown_time`, Drink 33 f healing at f16, Death 45 f held): the hit snaps the head and stumbles a step back,
+  the knockdown buckles, bounces, settles and comes up through a kneel, the drink bends the knees and shakes the
+  head after, the death sways on its knees and lies with the head turned aside.
 - **Flinches:** the golem, the Executioner and the Clockwork Knight each have `FlinchR` and `FlinchL` (26 frames,
   built by `flinch_keys(side)`): struck from the right, the right shoulder is driven back, so the torso turns
   to its right; the first key eases out so the reel is sharp.

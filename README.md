@@ -118,6 +118,9 @@ Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepa
   - Hits on the golem throw stone chips; hits on the Executioner's iron throw sparks; hits on the knight throw blood.
   - A critical hit adds a big spray and a flash of light.
 - **The HUD:**
+  - Under the bars, the quick items: the flask (a glowing amber flask, its count and a pip per charge) and the gun's
+    quicksilver bullets (greyed out and marked "holstered" when the form puts the gun away). Each pulses when its
+    count changes and flashes red when you press for something you haven't got.
   - A boss's name crosses the screen when it wakes.
   - A run of hits is added up by the end of the boss bar, and fades after a pause.
   - The screen's edge flashes red when you're hit and pulses red when you're low on health.
@@ -423,7 +426,8 @@ scripts/boss_net.gd     the boss's link online: the host's events and snapshots 
 scripts/hitbox.gd       damaging volume: on for active frames, one hit per target, checks in-between positions on fast swings
 scripts/hurtbox.gd      hittable volume that forwards hits to its owner's take_hit()
 scripts/camera_rig.gd   orbit and lock-on camera with a spring arm
-scripts/hud.gd          bars (rally in orange), flasks, weapon, boss bar, reticle, banners
+scripts/hud.gd          bars (rally in orange), quick items, weapon, boss bar, reticle, banners
+scripts/item_slot.gd    a quick-item slot (the flask, the bullets), drawn in code
 scripts/menus.gd        title, boss select, loadout, online, lobby, pause, settings and controls screens
 scripts/main.gd         spawns the chosen boss; runs title → boss select → loadout → fight, pause and retries
 scripts/sfx.gd          plays sound effects, positional or flat, on the SFX bus (autoload "Sfx")

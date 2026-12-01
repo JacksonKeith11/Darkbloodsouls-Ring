@@ -3,7 +3,7 @@
 | File | Runs | What it does |
 |---|---|---|
 | `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 236 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
-| `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
+| `tests/shots.tscn` | needs a display (see below) | the menus (title, settings, controls, boss select, loadout, pause), trails, the whip, hit sparks, strafing, rally, the critical hit, and the HUD's quick items (part used, and holstered); about 4.5 minutes |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |
 | `tools/check.sh` | `tools/check.sh [--relay]` | everything before a push: the combat test, then the online checks; about 45 s |
@@ -62,6 +62,11 @@ xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver vulkan --fixed-f
 
 ## Gotchas
 
+- **Random choices:** a check that depends on the bosses' random picks must seed them (`seed()` for `randf`,
+  and its own `RandomNumberGenerator`). The golem's free fight was unseeded and fell one attack short of its
+  count about one run in six.
+- **The screenshot scene follows the menus:** when the flow changes (the boss select came between Fight and
+  the loadout), `tests/shots.gd` must follow it, or every later shot shows the wrong screen.
 - **A run that never ends** is almost always a parse error in `combat_test.gd` (a variable declared twice in
   `_ready()`'s long scope is the usual one): the script can't load, so nothing quits. Run it for a few
   seconds and read the first lines. Use a timeout when running it in the background.

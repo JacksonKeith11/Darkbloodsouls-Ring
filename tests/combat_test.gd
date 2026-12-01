@@ -600,6 +600,9 @@ func _ready() -> void:
 	var used := {}
 	var count := 0
 	var token := golem._attack_token
+	# the golem's own choices seeded too (randf), not just the target's wandering: one fight that's the
+	# same every run (unseeded, about one run in six fell a single attack short of the count)
+	seed(20261201)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for second in 60:

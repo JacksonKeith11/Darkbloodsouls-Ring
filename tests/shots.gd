@@ -1,7 +1,8 @@
 extends Node
 ## Renders screenshots (needs a display, not --headless):
 ##   godot --fixed-fps 60 res://tests/shots.tscn -- OUT_DIR
-## The menus, weapon trails, the whip's cord, hit sparks, rally and the critical hit.
+## The menus (title, settings, controls, boss select, loadout, pause), weapon trails, the whip's cord, hit
+## sparks, strafing, rally, the critical hit, and the HUD's quick items (flasks and bullets, and holstered).
 var out := "user://"
 var p: Player
 var g: Golem
@@ -30,8 +31,11 @@ func _ready() -> void:
 	menus.back()
 	menus.back()
 	menus.start_pressed.emit()
-	await _f(5)
-	await _shot("04_loadout")
+	await _f(20)
+	await _shot("04_boss_select")
+	menus._choose_boss(0)  # the golem, already in the arena: straight to the loadout
+	await _f(20)
+	await _shot("05_loadout")
 	menus._choose_weapon(1)
 	g.ai_enabled = false
 	await _f(30)
@@ -42,7 +46,7 @@ func _ready() -> void:
 	p._set_form(0)
 	p.request(&"heavy")
 	await _f(int((0.45 + 0.12) * 60))
-	await _shot("05_trail_sparks")
+	await _shot("06_trail_sparks")
 	await _f(80)
 
 	# whip mid-lash
@@ -52,7 +56,7 @@ func _ready() -> void:
 	await _f(30)
 	p.request(&"attack")
 	await _f(int(0.32 * 60))
-	await _shot("06_whip_lash")
+	await _shot("07_whip_lash")
 	await _f(70)
 
 	# strafing while locked on
@@ -62,7 +66,7 @@ func _ready() -> void:
 	p.toggle_lock()
 	Input.action_press("move_left")
 	await _f(40)
-	await _shot("07_strafe")
+	await _shot("08_strafe")
 	Input.action_release("move_left")
 	p.toggle_lock()
 	await _f(30)
@@ -83,11 +87,23 @@ func _ready() -> void:
 	await _f(40)
 	p.request(&"attack")
 	await _f(int(0.47 * 60))
-	await _shot("08_critical")
+	await _shot("09_critical")
 	await _f(60)
+	# the quick items, part used: two flasks of four, thirteen bullets; then holstered by the greatsword
+	_place(4.0, 1.0)
+	p.equip(&"holy_sword")
+	p.flasks = 2
+	p.flasks_changed.emit(2)
+	p.bullets = 13
+	p.bullets_changed.emit(13)
+	await _f(40)
+	await _shot("10_hud")
+	p._set_form(1)
+	await _f(30)
+	await _shot("11_hud_holstered")
 	main.pause()
-	await _f(5)
-	await _shot("09_pause")
+	await _f(20)
+	await _shot("12_pause")
 	get_tree().paused = false
 	get_tree().quit()
 

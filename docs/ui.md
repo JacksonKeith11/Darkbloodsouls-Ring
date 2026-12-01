@@ -48,6 +48,9 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
 
 ## Menus
 
+- **Look:** each screen fades in as it opens (`show_screen`), and every screen title has a gold rule with a
+  diamond under it (`_divider()`).
+
 - **Screens:** `_screen(name)` builds a dimmed full-screen panel with a centred column. `show_screen()`
   pushes history, and `back()` pops it.
 - **Focus:** the first focusable control takes focus, so menus work with a pad. W/S and the left stick
@@ -72,10 +75,17 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
   drops and pulses below 40% health, at full strength from 15%.
 
 - **Layout:**
-  - Top left: health (rally drawn in orange after the fill), stamina, the blood bar, flasks and
-    bullets, the weapon form, the skill line and the buff timer.
+  - Top left: health (rally drawn in orange after the fill), stamina and the blood bar; under them the
+    quick items (the flask and the bullets) and beside those the weapon form, the skill line and the buff
+    timer.
   - Bottom: the boss bar, which appears when the golem wakes.
 - **The reticle** is drawn at the lock target's lock point every frame.
+- **Quick items** (`ItemSlot`, `scripts/item_slot.gd`): framed 64 px slots drawn in code (no textures): a glass
+  flask glowing amber while charges remain, with a pip per charge under the frame, and three quicksilver
+  bullets in brass cases; the count sits bottom right. `set_count()` pulses the slot (bigger for a refill,
+  smaller for a use); `set_stowed()` greys the bullets out with "holstered" when the form puts the gun away;
+  `flash()` is the red refusal. `draw_string` only right-aligns with a width, so the count's box spans the slot.
+- **`StatBar`:** the fill has a lit top edge, a shaded bottom and a bright leading edge.
 - **`StatBar`:** a souls-style bar with a pale trail for the chunk just lost. It also draws `extra` (rally)
   and a `mark` tick (the blood bar's tick is the current skill's cost).
 - **Refused presses:** `player.refused(reason)` flashes the blood bar, the bullets line or the flask line

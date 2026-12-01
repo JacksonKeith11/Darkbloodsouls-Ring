@@ -72,6 +72,11 @@ func show_screen(screen: StringName, remember := true) -> void:
 		_history.append(_current)
 	for k in _screens:
 		_screens[k].visible = k == screen
+	if _current != screen:
+		# a short fade in as each screen opens
+		var s: Control = _screens[screen]
+		s.modulate.a = 0.0
+		s.create_tween().tween_property(s, "modulate:a", 1.0, 0.14)
 	_current = screen
 	var focus := _first_focus(_screens[screen])
 	if focus:
@@ -257,6 +262,21 @@ func _title(text: String, size := 44) -> Label:
 	return l
 
 
+## A gold rule with a diamond at its middle, under a screen's title.
+func _divider(width := 320.0) -> Control:
+	var d := Control.new()
+	d.custom_minimum_size = Vector2(width, 14)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.draw.connect(func() -> void:
+		var mid := d.size * 0.5
+		var half := minf(width, d.size.x) * 0.5
+		d.draw_line(mid - Vector2(half, 0), mid - Vector2(9, 0), Color(GOLD, 0.0), 1.5)
+		d.draw_line(mid - Vector2(half * 0.6, 0), mid - Vector2(9, 0), Color(GOLD, 0.7), 1.5)
+		d.draw_line(mid + Vector2(9, 0), mid + Vector2(half * 0.6, 0), Color(GOLD, 0.7), 1.5)
+		d.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -5), mid + Vector2(5, 0), mid + Vector2(0, 5), mid + Vector2(-5, 0)]), GOLD))
+	return d
+
+
 func _text(text: String, size := 16, color := Color(0.85, 0.82, 0.75, 0.75)) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -306,6 +326,7 @@ func _build_title() -> void:
 	var col := _screen(&"title", 0.35, false)
 	col.add_theme_constant_override("separation", 14)
 	col.add_child(_title("Darkbloodsouls Ring", 64))
+	col.add_child(_divider())
 	col.add_child(_text("A soulslike boss fight", 22, GOLD))
 	col.add_child(_text(" ", 10))
 	_button(col, "Fight", func() -> void: start_pressed.emit())
@@ -321,6 +342,7 @@ func _build_loadout() -> void:
 	var col := _screen(&"loadout", 0.78)
 	col.custom_minimum_size = Vector2(660, 0)
 	col.add_child(_title("Choose your weapon", 40))
+	col.add_child(_divider())
 	for i in WeaponData.ORDER.size():
 		var w: Dictionary = WeaponData.WEAPONS[WeaponData.ORDER[i]]
 		var forms: Array = w.forms
@@ -341,6 +363,7 @@ func _build_boss_select() -> void:
 	var col := _screen(&"boss_select", 0.78)
 	col.custom_minimum_size = Vector2(660, 0)
 	col.add_child(_title("Choose your foe", 40))
+	col.add_child(_divider())
 	for i in BossData.ORDER.size() + 1:  # the bosses, then the boss rush
 		var button := Button.new()
 		button.text = _boss_text(i)
@@ -407,6 +430,7 @@ func _choose_weapon(index: int) -> void:
 func _build_pause() -> void:
 	var col := _screen(&"pause", 0.6)
 	col.add_child(_title("Paused", 48))
+	col.add_child(_divider())
 	_button(col, "Resume", func() -> void: resume_pressed.emit())
 	_button(col, "Settings", func() -> void: show_screen(&"settings"))
 	_button(col, "Controls", func() -> void: show_screen(&"controls"))
@@ -419,6 +443,7 @@ func _build_settings() -> void:
 	var col := _screen(&"settings", 0.8)
 	col.custom_minimum_size = Vector2(560, 0)
 	col.add_child(_title("Settings", 44))
+	col.add_child(_divider())
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 24)
@@ -483,6 +508,7 @@ func _check(grid: GridContainer, label: String, key: String) -> void:
 func _build_controls() -> void:
 	var col := _screen(&"controls", 0.85)
 	col.add_child(_title("Controls", 44))
+	col.add_child(_divider())
 	var rows := [
 		["", "Keyboard + mouse", "Gamepad"],
 		["Move", "WASD", "Left stick"],
@@ -519,6 +545,7 @@ func _build_online() -> void:
 	var col := _screen(&"online", 0.8)
 	col.custom_minimum_size = Vector2(620, 0)
 	col.add_child(_title("Online co-op", 44))
+	col.add_child(_divider())
 	col.add_child(_text("Fight a boss with up to three friends. One of you hosts a room;\nthe others join it with its four-letter code.", 15))
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -569,6 +596,7 @@ func _build_lobby() -> void:
 	var col := _screen(&"lobby", 0.8)
 	col.custom_minimum_size = Vector2(620, 0)
 	col.add_child(_title("Co-op lobby", 44))
+	col.add_child(_divider())
 	_lobby_code = _title("", 54)
 	_lobby_code.add_theme_color_override("font_color", GOLD)
 	col.add_child(_lobby_code)

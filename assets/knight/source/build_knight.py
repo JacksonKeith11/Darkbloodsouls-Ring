@@ -608,15 +608,26 @@ d_up = merge(BASE, {"upper_arm.L": {"rot": (-55, -10, -30)}, "forearm.L": {"rot"
                     "flask": {"scale": 1.0}})
 d_tilt = merge(d_up, {"head": {"rot": (-28, 0, 0)}, "chest": {"rot": (-8, 0, 0)},
                       "upper_arm.L": {"rot": (-75, -10, -30)}, "forearm.L": {"rot": (-120, 0, 0)}})
-make_action("Drink", [(0, BASE), (4, merge(BASE, {"flask": {"scale": 1.0}})), (10, d_up), (14, d_tilt), (22, d_tilt),
-                      (28, merge(d_up, {})), (31, merge(BASE, {"flask": {"scale": 1.0}})), (33, BASE)])
+# the knees give a little as it drinks deep, and a shake of the head after (heal lands at f16)
+d_deep = merge(d_tilt, {"hips": {"loc": (0, 0.02, -0.1)}, "head": {"rot": (-34, 0, 0)}, "chest": {"rot": (-11, 0, 0)},
+                        "thigh.L": {"rot": (-30, -7, 0)}, "shin.L": {"rot": (42, 0, 0)}, "thigh.R": {"rot": (4, 7, 0)}, "shin.R": {"rot": (34, 0, 0)}})
+d_shake = merge(d_up, {"head": {"rot": (-6, 0, 14)}, "chest": {"rot": (4, 0, 4)}})
+make_action("Drink", [(0, BASE), (4, merge(BASE, {"flask": {"scale": 1.0}})), (10, d_up), (14, d_tilt), (18, d_deep), (22, d_tilt),
+                      (25, d_shake), (28, merge(d_shake, {"head": {"rot": (-6, 0, -10)}})),
+                      (31, merge(BASE, {"flask": {"scale": 1.0}})), (33, BASE)])
 
 # --- hit: recoil (14 frames)
 hit = merge(BASE, {"hips": {"loc": (0, 0.06, -0.04)}, "spine": {"rot": (-8, 0, 0)}, "chest": {"rot": (-20, 0, 0)},
                    "head": {"rot": (-18, 0, 0)},
                    "upper_arm.L": {"rot": (-30, -30, 0)}, "upper_arm.R": {"rot": (-20, 30, 0)}})
-hit_back = merge(BASE, {"spine": {"rot": (7, 0, 0)}, "chest": {"rot": (7, 0, 0)}, "head": {"rot": (-3, 0, 0)}})
-make_action("Hit", [(0, BASE), (3, hit, "QUAD", "EASE_OUT"), (8, hit_back), (14, BASE)])
+hit = merge(hit, {"head": {"rot": (-26, 0, 8)}, "chest": {"rot": (-22, 0, 8)}})
+# a stumble: the back foot catches the weight, then it leans back into its guard
+hit_step = merge(hit, {"hips": {"loc": (0, 0.1, -0.1)}, "spine": {"rot": (-2, 0, 0)}, "chest": {"rot": (-10, 0, 4)},
+                       "head": {"rot": (-12, 0, 4)},
+                       "thigh.R": {"rot": (24, 7, 0)}, "shin.R": {"rot": (34, 0, 0)}, "foot.R": {"rot": (-30, 0, 0)},
+                       "thigh.L": {"rot": (-28, -7, 0)}, "shin.L": {"rot": (40, 0, 0)}})
+hit_back = merge(BASE, {"hips": {"loc": (0, 0.03, -0.09)}, "spine": {"rot": (10, 0, 0)}, "chest": {"rot": (9, 0, -2)}, "head": {"rot": (-8, 0, 0)}})
+make_action("Hit", [(0, BASE, "QUAD", "EASE_OUT"), (3, hit), (6, hit_step), (9, hit_back), (14, BASE)])
 
 # --- knockdown: blown onto the back, gets up (35 frames)
 kd_air = merge(BASE, {"hips": {"loc": (0, 0.15, -0.25), "rot": (-45, 0, 0)}, "chest": {"rot": (-10, 0, 0)},
@@ -630,7 +641,21 @@ kd_down = merge(BASE, {"hips": {"loc": (0, 0.35, -0.8), "rot": (-84, 0, 0)}, "sp
 kd_sit = merge(BASE, {"hips": {"loc": (0, 0.15, -0.5), "rot": (-20, 0, 0)}, "spine": {"rot": (20, 0, 0)},
                       "thigh.L": {"rot": (-90, -6, 0)}, "shin.L": {"rot": (110, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},
                       "thigh.R": {"rot": (-30, 6, 0)}, "shin.R": {"rot": (100, 0, 0)}, "foot.R": {"rot": (-50, 0, 0)}})
-make_action("Knockdown", [(0, BASE), (5, kd_air), (9, kd_down, "BOUNCE", "EASE_OUT"), (24, kd_down), (30, kd_sit), (35, BASE)])
+# buckles first, lands with a bounce and a settle, then rolls up onto a knee with a hand on the ground
+kd_buckle = merge(BASE, {"hips": {"loc": (0, 0.05, -0.12)}, "spine": {"rot": (-10, 0, 0)}, "chest": {"rot": (-22, 0, 0)},
+                         "head": {"rot": (-24, 0, 0)}, "thigh.L": {"rot": (-30, -6, 0)}, "shin.L": {"rot": (40, 0, 0)},
+                         "upper_arm.L": {"rot": (-40, -40, 0)}, "upper_arm.R": {"rot": (-30, 40, 0)}})
+kd_settle = merge(kd_down, {"head": {"rot": (-6, 0, 10)}, "chest": {"rot": (6, 0, 0)}, "thigh.L": {"rot": (-50, -6, 0)}, "shin.L": {"rot": (70, 0, 0)}})
+kd_push = merge(kd_sit, {"hips": {"loc": (0, 0.1, -0.56), "rot": (-10, 0, -12)}, "spine": {"rot": (26, 0, 6)},
+                         "upper_arm.L": {"rot": (-10, -50, 0)}, "forearm.L": {"rot": (-10, 0, 0)},
+                         "upper_arm.R": {"rot": (-30, 30, 0)}})
+kd_kneel = merge(BASE, {"hips": {"loc": (0, 0.02, -0.4)}, "spine": {"rot": (20, 0, 0)}, "chest": {"rot": (10, 0, 0)},
+                        "head": {"rot": (-16, 0, 0)},
+                        "thigh.L": {"rot": (-80, -6, 0)}, "shin.L": {"rot": (85, 0, 0)}, "foot.L": {"rot": (-4, 0, 0)},
+                        "thigh.R": {"rot": (8, 6, 0)}, "shin.R": {"rot": (95, 0, 0)}, "foot.R": {"rot": (-50, 0, 0)},
+                        "upper_arm.L": {"rot": (-30, -20, 0)}, "forearm.L": {"rot": (-20, 0, 0)}})
+make_action("Knockdown", [(0, BASE), (3, kd_buckle), (6, kd_air), (10, kd_down, "BOUNCE", "EASE_OUT"), (15, kd_settle),
+                          (22, kd_settle), (26, kd_push), (30, kd_kneel), (35, BASE)])
 
 # --- death: buckles and falls forward (45 frames, held)
 dth_knees = merge(BASE, {"hips": {"loc": (0, 0, -0.42)}, "spine": {"rot": (15, 0, 0)}, "chest": {"rot": (15, 0, 0)},
@@ -642,9 +667,14 @@ dth_down = merge(BASE, {"hips": {"loc": (0, -0.35, -0.78), "rot": (82, 0, 0)}, "
                         "chest": {"rot": (4, 0, 0)}, "head": {"rot": (-10, 0, 20)},
                         "thigh.L": {"rot": (10, -4, 0)}, "shin.L": {"rot": (20, 0, 0)},
                         "thigh.R": {"rot": (5, 4, 0)}, "shin.R": {"rot": (30, 0, 0)},
-                        "upper_arm.L": {"rot": (-150, -15, 0)}, "upper_arm.R": {"rot": (-140, 20, 0)}})
+                        "upper_arm.L": {"rot": (-60, -35, 0)}, "forearm.L": {"rot": (-30, 0, 0)},
+                        "upper_arm.R": {"rot": (-40, 40, 0)}, "forearm.R": {"rot": (-20, 0, 0)}})
+# it sways on its knees before it goes, and the fall settles with the head turned aside
+dth_sway = merge(dth_knees, {"spine": {"rot": (12, 0, 6)}, "chest": {"rot": (10, 0, 10)}, "head": {"rot": (24, 0, -14)},
+                             "upper_arm.R": {"rot": (6, 14, 0)}})
+dth_rest = merge(dth_down, {"hips": {"loc": (0, -0.37, -0.8), "rot": (84, 0, 0)}, "head": {"rot": (-14, 0, 32)}})
 make_action("Death", [(0, BASE), (8, merge(BASE, {"chest": {"rot": (-15, 0, 0)}, "head": {"rot": (-15, 0, 0)}})),
-                      (18, dth_knees), (30, dth_down, "BOUNCE", "EASE_OUT"), (45, dth_down)])
+                      (18, dth_knees), (24, dth_sway), (32, dth_down, "BOUNCE", "EASE_OUT"), (38, dth_rest), (45, dth_rest)])
 
 # --- critical: thrust into the core (39 frames, blade sinks in at f13)
 cr_draw = merge(BASE, {"spine": {"rot": (0, 0, -10)}, "chest": {"rot": (-5, 0, -25)}, "head": {"rot": (-8, 0, 20)},
