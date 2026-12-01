@@ -26,6 +26,8 @@ signal phase_changed(phase: int)
 signal awakened
 ## An attack has started (online, the host sends these to the replicas).
 signal attack_started(attack_name: StringName)
+## (Host) something a subclass's replicas must also do (BossNet relays it to apply_net_event).
+signal net_event(kind: StringName, data: Variant)
 signal died
 
 enum State { DORMANT, CHASE, ATTACK, RECOVER, STAGGERED, DEAD }
@@ -41,6 +43,11 @@ var players: Array[Player] = []
 @export var display_name := "The Mossbound Colossus"
 ## What a weapon striking it sounds and looks like (player.gd reads this).
 var hit_kind := &"stone"
+## The sounds it makes, by role: a boss built on this script (the Executioner) swaps them.
+var sounds := {
+	&"wake": &"golem_roar", &"roar": &"golem_roar", &"windup": &"golem_grind", &"charge": &"golem_roar",
+	&"whoosh": &"golem_sweep", &"step": &"golem_step", &"death": &"golem_death", &"struck": &"hit_stone_heavy",
+}
 @export var max_health := 1300.0
 @export var walk_speed := 2.1
 ## Radians per second while walking.
@@ -425,7 +432,7 @@ func _enter(next: State) -> void:
 
 
 func _awaken() -> void:
-	Sfx.play(&"golem_roar", self, 2.0, 0.03)
+	Sfx.play(sounds.wake, self, 2.0, 0.03)
 	_enter(State.CHASE)
 	awakened.emit()
 
@@ -577,14 +584,7 @@ func choose_attack(dist: float, angle: float) -> StringName:
 		var w: float = a.weight
 		if key == _last_attack and _repeats >= 1:
 			w *= 0.25  # rarely the same move three times running
-		if key == &"Stomp" and _behind_time > 0.6:
-			w *= 10.0  # don't hide at its heels
-		if key == &"DelayedSlam" and recent_rolls() >= 2:
-			w *= 4.0  # catch panic rolls
-		if target and target.state == Player.State.DRINK and key in [&"Charge", &"Sweep", &"Slam"]:
-			w *= 3.0  # punish healing
-		if key == &"Burst" and dist < 3.5:
-			w *= 2.0
+		w = _weight(key, w, dist)
 		options.append(key)
 		weights.append(w)
 		total += w
@@ -601,6 +601,19 @@ func choose_attack(dist: float, angle: float) -> StringName:
 		if r <= 0.0:
 			return options[i]
 	return options[-1]
+
+
+## The situational part of an attack's weight (a boss built on this script has its own).
+func _weight(key: StringName, w: float, dist: float) -> float:
+	if key == &"Stomp" and _behind_time > 0.6:
+		w *= 10.0  # don't hide at its heels
+	if key == &"DelayedSlam" and recent_rolls() >= 2:
+		w *= 4.0  # catch panic rolls
+	if target and target.state == Player.State.DRINK and key in [&"Charge", &"Sweep", &"Slam"]:
+		w *= 3.0  # punish healing
+	if key == &"Burst" and dist < 3.5:
+		w *= 2.0
+	return w
 
 
 ## Start an attack now (also used by the tests).
@@ -622,11 +635,11 @@ func start_attack(attack_name: StringName) -> void:
 	_steps_done = 0
 	match attack_name:
 		&"Roar":
-			Sfx.play(&"golem_roar", self, 5.0, 0.0)
+			Sfx.play(sounds.roar, self, 5.0, 0.0)
 		&"Charge":
-			Sfx.play(&"golem_roar", self, -4.0, 0.1)
+			Sfx.play(sounds.charge, self, -4.0, 0.1)
 		_:
-			Sfx.play(&"golem_grind", self, -3.0)
+			Sfx.play(sounds.windup, self, -3.0)
 	anim.play(a.anim, 0.15)
 	anim.seek(0.0, true)
 	anim.speed_scale = _speed()
@@ -655,6 +668,7 @@ func _attack(delta: float) -> void:
 	for key in hitboxes:
 		var w: Vector2 = a.windows.get(key, Vector2(-1, -1))
 		hitboxes[key].active = frame >= w.x and frame < w.y
+	_attack_extra(a, frame, delta)
 
 	if a.has("move"):
 		var m: Vector3 = a.move
@@ -667,7 +681,7 @@ func _attack(delta: float) -> void:
 			velocity.z = fwd.z * pace
 	if a.has("steps") and _steps_done < a.steps.size() and frame >= a.steps[_steps_done]:
 		_steps_done += 1
-		Sfx.play(&"golem_step", self, 0.0, 0.08)
+		Sfx.play(sounds.step, self, 0.0, 0.08)
 		Game.shake(0.12)
 	if a.has("parry"):
 		# the tell: the core flares for as long as a gunshot would parry
@@ -679,7 +693,7 @@ func _attack(delta: float) -> void:
 
 	if a.whoosh >= 0 and not _whooshed and frame >= a.whoosh:
 		_whooshed = true
-		Sfx.play(&"golem_sweep", self, 0.0, 0.05)
+		Sfx.play(sounds.whoosh, self, 0.0, 0.05)
 	if a.impact >= 0 and not _impact_done and frame >= a.impact:
 		_impact_done = true
 		_on_impact(a.get("impact_kind", &"slam"))
@@ -891,13 +905,13 @@ func receive_critical(damage: float) -> void:
 		return
 	if net_puppet:
 		_flash()
-		Sfx.play(&"hit_stone_heavy", self)
+		Sfx.play(sounds.struck, self)
 		net.forward_critical(&"damage", damage)
 		return
 	health = maxf(health - damage, 0.0)
 	health_changed.emit(health, max_health)
 	_flash()
-	Sfx.play(&"hit_stone_heavy", self)
+	Sfx.play(sounds.struck, self)
 	if health <= 0.0:
 		_die()
 	else:
@@ -948,15 +962,30 @@ func _die() -> void:
 	for hu in hurtboxes:
 		hu.set_deferred("monitorable", false)
 	remove_from_group("lock_target")
-	Sfx.play(&"golem_death", self, 3.0, 0.0)
-	anim.pause()
+	Sfx.play(sounds.death, self, 3.0, 0.0)
 	var fade := create_tween()
 	fade.tween_method(_set_glow, glow_level(), 0.0, 2.5)
+	_death_motion()
+	Game.shake(0.6)
+	died.emit()
+
+
+## How it falls: the golem tips and sinks into the floor (a boss with a Death animation plays it).
+func _death_motion() -> void:
+	anim.pause()
 	var t := create_tween().set_parallel()
 	t.tween_property(model, "rotation:x", deg_to_rad(-22.0), 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.tween_property(model, "position:y", -1.6, 3.0).set_delay(0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	Game.shake(0.6)
-	died.emit()
+
+
+## Per-frame extras for one attack (the Executioner's chain spin moves its own hitbox here).
+func _attack_extra(_a: Dictionary, _frame: float, _delta: float) -> void:
+	pass
+
+
+## (Replica) the host's boss did something a subclass defines (net_event).
+func apply_net_event(_kind: StringName, _data: Variant) -> void:
+	pass
 
 
 # ------------------------------------------------------------------ helpers
@@ -1007,7 +1036,7 @@ func _footsteps() -> void:
 		return
 	var half := int(anim.current_animation_position / length * 2.0) % 2
 	if _last_step_half != -1 and half != _last_step_half:
-		Sfx.play(&"golem_step", self, -2.0, 0.08)
+		Sfx.play(sounds.step, self, -2.0, 0.08)
 		Game.shake(0.06)
 	_last_step_half = half
 

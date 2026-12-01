@@ -32,6 +32,9 @@ signal refused(reason: StringName)
 ## start the same move. KnightNet sends these from the knight's owner; apply_action() replays
 ## them. Emitted on replicas too, where nobody sends them on.
 signal action_started(kind: StringName, data: Dictionary)
+## Marked for execution (the Hollow Executioner, in co-op): it hunts this knight, who takes more
+## damage from it, until a poise break ends the mark.
+signal marked_changed(on: bool)
 
 enum State { MOVE, ROLL, BACKSTEP, QUICKSTEP, ATTACK, SHOOT, TRANSFORM, DRINK, CRITICAL, STAGGER, DEAD }
 
@@ -214,6 +217,11 @@ var _knockback := Vector3.ZERO
 ## its stick (net_move), its held buttons, its actions (apply_action) and its position
 ## (apply_snapshot). It never takes hits here; its owner decides those.
 var net_puppet := false
+## Marked for execution by the Executioner (see set_marked()).
+var marked := false
+## Multiplies damage this knight takes (1.5 while marked for execution).
+var damage_taken_mult := 1.0
+var _mark_sigil: MeshInstance3D
 var net_move := Vector3.ZERO
 var net_heavy := false
 var net_sprint := false
@@ -723,20 +731,24 @@ func _on_damage_dealt(dealt: float) -> void:
 	_gain_blood(dealt * blood_per_damage)
 
 
-## Stone targets (the golem, `hit_kind = &"stone"`) chip and clack where the weapon lands;
-## a knight (the Hunter, or you) plays its own hurt sound and blood in take_hit().
-func _is_stone(hurt: Hurtbox) -> bool:
-	return hurt.target != null and hurt.target.get("hit_kind") == &"stone"
+## What a blow sounds and looks like where it lands, by the target's `hit_kind`: stone (the golem)
+## chips and clacks, metal (the Executioner's iron) sparks and clanks; a knight (no hit_kind)
+## plays its own hurt sound and blood in take_hit().
+func _hit_effect(hurt: Hurtbox, at: Vector3, toward: Vector3, heavy: bool) -> void:
+	match hurt.target.get("hit_kind") if hurt.target else null:
+		&"stone":
+			Sfx.play(&"hit_stone_heavy" if heavy else &"hit_stone", hurt)
+			Fx.burst(get_tree().current_scene, at, &"stone", toward)
+		&"metal":
+			Sfx.play(&"metal_clank", hurt, 0.0 if heavy else -3.0)
+			Fx.burst(get_tree().current_scene, at, &"sparks", toward)
 
 
 func _on_hit_landed(hurt: Hurtbox) -> void:
 	var dealt := sword_hitbox.damage * hurt.damage_multiplier
 	_on_damage_dealt(dealt)
-	if not _is_stone(hurt):
-		return
-	Sfx.play(&"hit_stone_heavy" if dealt >= 80.0 else &"hit_stone", hurt)
 	var at := _contact_point(hurt)
-	Fx.burst(get_tree().current_scene, at, &"stone", (global_position - at).normalized() + Vector3.UP)
+	_hit_effect(hurt, at, (global_position - at).normalized() + Vector3.UP, dealt >= 80.0)
 
 
 ## Where the weapon meets a hurtbox: the closest point on the blade to the hurtbox's
@@ -1058,9 +1070,7 @@ func _fire_wave(p: Dictionary) -> void:
 	wave.setup(_facing(), p.speed, p.range)
 	wave.landed.connect(func(hurt: Hurtbox) -> void:
 		_on_damage_dealt(wave.damage * hurt.damage_multiplier)
-		if _is_stone(hurt):
-			Sfx.play(&"hit_stone_heavy", hurt)
-			Fx.burst(get_tree().current_scene, hurt.global_position, &"stone"))
+		_hit_effect(hurt, hurt.global_position, Vector3.UP, true))
 	get_tree().current_scene.add_child(wave)
 	wave.global_position = global_position + Vector3.UP * 1.1 + _facing() * 1.2
 	Sfx.play(&"moon_wave", self)
@@ -1121,8 +1131,7 @@ func _fire() -> void:
 			_bullet.token = Time.get_ticks_usec()
 			_bullet.global_position = end
 			hurt.receive(_bullet)
-			if _is_stone(hurt):
-				Fx.burst(get_tree().current_scene, end, &"stone", -dir + Vector3.UP * 0.5)
+			_hit_effect(hurt, end, -dir + Vector3.UP * 0.5, false)
 			if hurt.target and hurt.target.has_method("on_shot"):
 				hurt.target.on_shot(self, muzzle.distance_to(end))
 	Fx.tracer(get_tree().current_scene, muzzle, end)
@@ -1374,7 +1383,7 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	if hitbox.token != 0 and hitbox.token == _last_hit_token:
 		return false
 	_last_hit_token = hitbox.token
-	var damage := minf(hitbox.damage * hurt.damage_multiplier, health)
+	var damage := minf(hitbox.damage * hurt.damage_multiplier * damage_taken_mult, health)
 	var away := global_position - hitbox.global_position
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.01 else -_facing()
@@ -1682,3 +1691,31 @@ func show_name_tag(text: String, c: Color) -> void:
 	tag.outline_size = 8
 	tag.modulate = c.lightened(0.45)
 	add_child(tag)
+
+
+## Marked for execution, or not: the damage it takes, and a slowly turning red ring over its head.
+func set_marked(on: bool, mult := 1.5) -> void:
+	marked = on
+	damage_taken_mult = mult if on else 1.0
+	if on and _mark_sigil == null:
+		_mark_sigil = MeshInstance3D.new()
+		_mark_sigil.name = "MarkSigil"
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.22
+		ring.outer_radius = 0.27
+		ring.rings = 24
+		ring.ring_segments = 6
+		_mark_sigil.mesh = ring
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1.0, 0.12, 0.08)
+		m.no_depth_test = true
+		_mark_sigil.material_override = m
+		_mark_sigil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mark_sigil.position = Vector3(0, 2.35, 0)
+		add_child(_mark_sigil)
+		var spin := _mark_sigil.create_tween().set_loops()
+		spin.tween_property(_mark_sigil, "rotation:y", TAU, 2.0).from(0.0)
+	if _mark_sigil:
+		_mark_sigil.visible = on
+	marked_changed.emit(on)

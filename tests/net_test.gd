@@ -1,6 +1,6 @@
 extends Node
 ## Online co-op checks: a real host and a real client on this machine, over ENet on localhost.
-## Run both with tools/net-test.sh [golem|hunter] (about a minute each). Each process runs
+## Run both with tools/net-test.sh [golem|hunter|executioner] (about a minute each). Each process runs
 ## this scene with `-- host <boss>` or `-- client <boss>`, prints PASS/FAIL lines and exits
 ## with its failure count. They run in real time (no --fixed-fps): two free-running headless
 ## processes would simulate at different speeds, while the network runs at wall-clock pace.
@@ -86,7 +86,7 @@ func _host() -> void:
 	await _mark(3)
 	await _wait_peer(4)
 
-	if boss_id == &"golem":
+	if b is Golem:  # the golem, or the Executioner (a Golem underneath)
 		await _host_golem(b, replica)
 	else:
 		await _host_hunter(b, replica)
@@ -97,6 +97,7 @@ func _host() -> void:
 		"when the client leaves, its knight leaves the host's arena")
 
 
+## The golem's round, and the Executioner's: the same messages, its overhead for the slam, and its mark.
 func _host_golem(g: Golem, replica: Player) -> void:
 	# the client hits the golem: the host's golem takes it
 	await _wait_peer(5)
@@ -107,7 +108,9 @@ func _host_golem(g: Golem, replica: Player) -> void:
 	# the golem slams the client: judged on the client, seen here through its health
 	await _wait_peer(7)
 	g.set_target(replica)
-	g.start_attack(&"Slam")
+	if g is Executioner:
+		g._set_mark(replica)  # marked first: the client should see it, and take more
+	g.start_attack(_slam(g))
 	await _seconds(2.6)
 	_check(replica.health < replica.max_health, "the slam's damage shows on the client's knight here (%.0f)" % replica.health)
 	await _mark(8)
@@ -180,7 +183,7 @@ func _client() -> void:
 		"the host's backstep replays on the client")
 	await _mark(4)
 
-	if boss_id == &"golem":
+	if main.boss is Golem:
 		await _client_golem(me)
 	else:
 		await _client_hunter(me)
@@ -201,14 +204,20 @@ func _client_golem(me: Player) -> void:
 	_place_in_front(me, g, 2.8)
 	await _mark(7)
 	await _seconds(2.6)
-	_check(me.health < me.max_health, "the host's slam hits this knight, judged here (%.0f)" % me.health)
+	_check(me.health < me.max_health, "the host's %s hits this knight, judged here (%.0f)" % [_slam(g), me.health])
+	if g is Executioner:
+		_check(me.marked and me.damage_taken_mult > 1.4 and main.hud.mark_label.visible,
+			"the host's Executioner marks this knight, and its HUD says so")
 	await _wait_peer(8)
 	me.health = me.max_health
 	me._enter(Player.State.MOVE)
-	_place_in_front(me, g, 2.0)
+	_place_in_front(me, g, g.crit_distance - 0.1)
 	await _mark(9)
 	await _wait_peer(10)
 	_check(await _until(func() -> bool: return g.crit_open(), 2.0), "the host's poise break kneels the golem here, open to a critical hit")
+	if g is Executioner:
+		_check(await _until(func() -> bool: return not me.marked and not main.hud.mark_label.visible, 1.0),
+			"the poise break ends the mark here too")
 	me.request(&"attack")
 	await _frames(3)
 	_check(me.state == Player.State.CRITICAL, "a critical hit starts on the client")
@@ -247,6 +256,10 @@ func _client_hunter(me: Player) -> void:
 	await _mark(7)
 	await _wait_peer(8)
 	await _mark(9)
+
+
+func _slam(g: Golem) -> StringName:
+	return &"Overhead" if g is Executioner else &"Slam"
 
 
 func _place_in_front(k: Player, b: Node3D, dist: float) -> void:

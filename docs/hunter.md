@@ -61,7 +61,8 @@ The README has its numbers.
 1. Write its scene and script. It needs the HUD interface above, plus `take_hit()`, `is_alive()` and
    `get_lock_point()`. Add `crit_open()` and the other critical-hit methods if it can kneel, and
    `on_shot()` if it can be parried.
-2. Add it to `BossData`. Set `hit_kind = &"stone"` if weapons should chip it.
+2. Add it to `BossData`. Set `hit_kind` (`&"stone"` or `&"metal"`) if weapons should chip or spark on it.
+   A boss that fights like the golem can extend `Golem` instead (see [executioner.md](executioner.md)).
 3. Add checks to the combat test, and a screenshot script like `tests/hunter_shots.tscn`.
 
 ## Gotchas
@@ -71,7 +72,7 @@ The README has its numbers.
   Melee checks against the Hunter stand 1.5 m apart, not the golem checks' 2–3 m.
 - **Facing:** knights face by turning `model.rotation.y` in world terms. A knight node must stay
   unrotated, so `_spawn_boss()` copies only the golem's position and turns the model instead.
-- **Hit effects:** the player's swing only chips and clacks on `hit_kind == &"stone"` targets. A knight
+- **Hit effects:** the player's swing chips stone and sparks on metal (`hit_kind`), and does nothing on a knight. A knight
   plays its own hurt sound and blood in `take_hit()`.
 - **Leftover motion in tests:** a knight still drifting from the previous check can end up a few
   centimetres past the cleaver's 1.6 m reach, so `_hreset()` places both knights twice with a settle

@@ -35,6 +35,13 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
   camera and distance. `switch_target(±1)` picks the next one left or right on screen.
   Not locked on, attacks and shots soft-lock (`_soft_target`) toward an enemy near where you're
   pushing. Targets need `get_lock_point()` and `is_alive()`.
+- **Hit effects:** `_hit_effect(hurt, at, toward, heavy)` plays what a blow, wave or bullet does on
+  contact, by the target's `hit_kind`: `&"stone"` throws chips and a stone clack (the golem), `&"metal"`
+  throws sparks and a clank (the Executioner), and anything else nothing (a knight plays its own blood
+  and hurt sound in `take_hit()`). A new boss material needs a case there.
+- **Marked for execution:** `set_marked(on, mult)` sets `marked` and `damage_taken_mult` (which
+  `take_hit()` applies), shows a red ring over the head, and emits `marked_changed`, which the HUD
+  shows. The Executioner calls it (see [executioner.md](executioner.md)).
 - **Animation sync.** `_play(name)` starts an animation (once). `_sync(name, state_marks, anim_marks)` sets
   the playback rate piecewise so each phase of the move lines up with the animation's keyframes, and
   seeks if it drifts by more than 0.05 s. Change a timing and the animation stretches to match.

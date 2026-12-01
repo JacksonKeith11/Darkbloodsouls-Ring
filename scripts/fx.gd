@@ -2,6 +2,7 @@ class_name Fx
 extends RefCounted
 ## One-shot particle bursts for hits.
 ##   Fx.burst(get_tree().current_scene, point, &"stone")   # chips off the golem
+##   &"sparks" iron struck (the Executioner)
 ##   &"blood"  the knight being hit
 ##   &"crit"   a critical hit: a big spray of chips and sparks with a flash of light
 ##   &"mist"   the faint grey haze a quickstep leaves behind
@@ -18,6 +19,9 @@ static func burst(parent: Node, at: Vector3, kind: StringName, toward := Vector3
 		&"stone":
 			_spray(parent, at, toward, Color(0.36, 0.34, 0.31), 14, 0.07, 3.0, 6.5, 0.7)
 			_spray(parent, at, toward, Color(1.0, 0.6, 0.2), 8, 0.025, 4.0, 8.0, 0.35, true)
+		&"sparks":
+			_spray(parent, at, toward, Color(1.0, 0.72, 0.32), 22, 0.025, 4.0, 10.0, 0.45, true)
+			_spray(parent, at, toward, Color(0.3, 0.3, 0.33), 6, 0.05, 2.0, 4.0, 0.5)
 		&"blood":
 			_spray(parent, at, toward, Color(0.35, 0.02, 0.02), 18, 0.05, 2.0, 4.5, 0.8)
 		&"crit":

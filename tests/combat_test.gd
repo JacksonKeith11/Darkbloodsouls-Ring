@@ -1,7 +1,7 @@
 extends Node
 ## Headless combat checks. Run from the project folder:
 ##   godot --headless --fixed-fps 60 res://tests/combat_test.tscn
-## Add `-- hunter` to run only the Fallen Hunter's checks (about a minute).
+## Add `-- hunter` or `-- executioner` to run only that boss's checks (about a minute).
 ## Exits with the number of failures (0 = all passed).
 
 var main: Node3D
@@ -17,6 +17,11 @@ func _ready() -> void:
 	Game.boss_id = &"golem"
 	if "hunter" in OS.get_cmdline_user_args():
 		await _hunter_checks()
+		print("RESULT: %d failure(s)" % failures)
+		get_tree().quit(failures)
+		return
+	if "executioner" in OS.get_cmdline_user_args():
+		await _executioner_checks()
 		print("RESULT: %d failure(s)" % failures)
 		get_tree().quit(failures)
 		return
@@ -765,6 +770,7 @@ func _ready() -> void:
 	lone.queue_free()
 
 	await _hunter_checks()
+	await _executioner_checks()
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)
@@ -943,6 +949,198 @@ func _hunter_checks() -> void:
 	hunter_main.queue_free()
 	await _frames(3)
 	Game.boss_id = &"golem"
+
+
+# ------------------------------------------------------------------ the Hollow Executioner
+
+var exec_main: Node3D
+var ex: Executioner
+var xp: Player  # the player in its arena
+
+
+func _executioner_checks() -> void:
+	Game.boss_id = &"executioner"
+	Game.skip_title = false
+	exec_main = load("res://scenes/main.tscn").instantiate()
+	exec_main.start_menus = false
+	add_child(exec_main)
+	await _frames(5)
+	ex = exec_main.get_node_or_null("Executioner")
+	xp = exec_main.player
+	_check(ex != null and exec_main.boss == ex and exec_main.hud.boss_label.text == "The Hollow Executioner",
+		"choosing the Hollow Executioner puts it in the arena, named on the boss bar")
+	if ex == null:
+		return
+	ex.ai_enabled = false
+	_check(ex.hurtboxes.size() == 12 and ex.hitboxes.size() == 6 and ex.hit_kind == &"metal",
+		"it builds its 12 hurtboxes and 6 hitboxes, and rings like iron when struck")
+
+	# a sword swung from 1.8 m reaches it (it's tall and lean, so its hurtboxes are generous)
+	for d in [1.8, 2.2]:
+		await _xreset(d)
+		var hp: float = ex.health
+		xp.request(&"attack")
+		await _seconds(0.7)
+		_check(ex.health < hp, "a sword swing from %.1f m lands on it (%.0f)" % [d, hp - ex.health])
+
+	# the overhead: a tell while it can be parried, a slam that knocks you down
+	await _xreset(3.0)
+	ex.start_attack(&"Overhead")
+	await _until_frame(32.0)
+	var tell := ex.glow_level()
+	await _seconds(1.2)
+	_check(tell > 2.0 and xp.health < xp.max_health, "the overhead flares its tell, then lands (%.0f)" % (xp.max_health - xp.health))
+	await _xreset(4.0)
+	_lock_x(true)
+	ex.start_attack(&"Overhead")
+	await _until_frame(30.0 - xp.shoot_fire_at * 30.0)
+	xp.request(&"shoot")
+	await _seconds(0.4)
+	_check(ex.state == Golem.State.STAGGERED, "a shot in the overhead's tell parries it")
+
+	# the feint: no tell during the raise, so a shot there does nothing; then the real swing
+	await _xreset(4.0)
+	_lock_x(true)
+	ex.start_attack(&"Feint")
+	await _until_frame(36.0)
+	var raise_glow := ex.glow_level()
+	xp.request(&"shoot")
+	await _seconds(0.3)
+	var not_parried: bool = ex.state == Golem.State.ATTACK
+	await _until_frame(46.0)
+	var real_glow := ex.glow_level()
+	_check(raise_glow < 1.2 and not_parried and real_glow > 2.0,
+		"the feint shows no tell during its raise (a shot there does nothing), only before the real swing")
+	await _xreset(4.0)
+	_lock_x(true)
+	ex.start_attack(&"Feint")
+	await _until_frame(47.0 - xp.shoot_fire_at * 30.0)
+	xp.request(&"shoot")
+	await _seconds(0.4)
+	_check(ex.state == Golem.State.STAGGERED, "a shot in the feint's real tell parries it")
+	await _xreset(3.0)
+	ex.start_attack(&"Feint")
+	await _seconds(2.4)
+	_check(xp.health < xp.max_health, "the feint's sweep lands on a knight who stood still (%.0f)" % (xp.max_health - xp.health))
+	var calm := ex._weight(&"Feint", 1.0, 3.0)
+	ex.on_shot(xp, 30.0)  # a shot from too far to parry: it still notices
+	_check(calm == 1.0 and ex._weight(&"Feint", 1.0, 3.0) > 3.0, "having been shot at, it feints more")
+
+	# the sweep and the kick
+	await _xreset(3.2)
+	ex.start_attack(&"Sweep")
+	await _seconds(1.8)
+	_check(xp.health < xp.max_health, "the sweep lands (%.0f)" % (xp.max_health - xp.health))
+	await _xreset(1.6)
+	ex.start_attack(&"Kick")
+	await _seconds(0.8)
+	_check(xp.state == Player.State.STAGGER and xp._stagger_anim == &"Knockdown", "the kick knocks down a knight standing on its toes")
+
+	# phase two: the chain spin reaches far, but not everywhere
+	await _xreset(6.5)
+	ex.phase = 2
+	ex.start_attack(&"ChainSpin")
+	await _seconds(1.2)
+	var flying: bool = ex._chain_root.visible
+	await _seconds(2.6)
+	_check(flying and xp.health < xp.max_health, "the chain spin flings the axe out and catches a knight 6.5 m away")
+	await _xreset(10.5)
+	ex.phase = 2
+	ex.start_attack(&"ChainSpin")
+	await _seconds(4.4)
+	_check(xp.health == xp.max_health and not ex._chain_root.visible, "beyond the chain's reach you're safe, and the axe comes back")
+
+	# the mark (co-op): it hunts one knight, who takes more from it, until a poise break
+	await _xreset(3.0)
+	var ally: Player = load("res://scenes/player.tscn").instantiate()
+	ally.name = "Ally"
+	ally.input_enabled = false
+	exec_main.add_child(ally)
+	exec_main.players.append(ally)
+	exec_main._bind_party()
+	ally.global_position = Vector3(3, 0, 2)
+	ex.set_target(xp)
+	ex._next_mark = 0.0
+	ex.ai_enabled = true
+	await _frames(2)
+	ex.ai_enabled = false
+	_check(ex.marked == xp and xp.marked and xp.damage_taken_mult > 1.4 and xp._mark_sigil.visible and exec_main.hud.mark_label.visible,
+		"with two knights, it marks one for execution, and that knight's HUD says so")
+	ex._enter(Golem.State.RECOVER)
+	ex.start_attack(&"Overhead")
+	await _seconds(1.6)
+	var marked_damage := xp.max_health - xp.health
+	ex._break_poise()
+	await _frames(2)
+	_check(marked_damage > 46.0 * 1.4 and ex.marked == null and xp.damage_taken_mult == 1.0 and not xp._mark_sigil.visible
+			and not exec_main.hud.mark_label.visible,
+		"the marked knight takes more (%.0f), and a poise break ends the mark" % marked_damage)
+	exec_main.players.erase(ally)
+	ally.queue_free()
+	exec_main._bind_party()
+
+	# felled
+	var felled_before: Dictionary = Game.felled.duplicate()
+	await _xreset(3.0)
+	ex.health = 1.0
+	ex._die()
+	await _seconds(0.8)
+	_check(ex.anim.current_animation == &"Death" and exec_main.phase == exec_main.Phase.OVER, "felled, it topples and the fight is won")
+	Game.felled = felled_before
+	Game.save_settings()
+	exec_main.queue_free()
+	await _frames(3)
+	Game.boss_id = &"golem"
+
+
+## The Executioner idle at its spawn, the player `distance` in front of it and facing it, both whole.
+func _xreset(distance: float) -> void:
+	ex.ai_enabled = false
+	ex.start_attack(&"Overhead")  # cancel whatever it was doing
+	ex._enter(Golem.State.RECOVER)
+	ex._recover_for = 999.0
+	ex._in_critical = false
+	ex._current = &""
+	ex.force_chain = 0.0
+	for hb in ex.hitboxes.values():
+		hb.active = false
+	ex.anim.play(&"Idle", 0.0)
+	ex.global_position = Vector3(0, 0, -4)
+	ex.velocity = Vector3.ZERO
+	ex.rotation.y = PI
+	ex.model.position = Vector3.ZERO
+	ex.reset_fight()
+	ex._shot_at = -100.0
+	if ex.marked:
+		ex._set_mark(null)
+	_lock_x(false)
+	xp.equip(&"holy_sword")
+	xp.health = xp.max_health
+	xp.stamina = xp.max_stamina
+	xp.bullets = xp.max_bullets
+	xp._last_hit_token = -1
+	xp._buffered = &""
+	for settle in 2:
+		xp._enter(Player.State.MOVE)
+		xp.velocity = Vector3.ZERO
+		xp.global_position = ex.global_position + ex._forward() * distance
+		xp.model.rotation.y = atan2(ex._forward().x, ex._forward().z)
+		xp.camera_rig.yaw.rotation.y = xp.model.rotation.y
+		xp.reset_physics_interpolation()
+		ex.reset_physics_interpolation()
+		await _frames(8)
+
+
+func _until_frame(f: float) -> void:
+	for i in 600:
+		if ex.anim.current_animation_position * 30.0 >= f:
+			return
+		await get_tree().physics_frame
+
+
+func _lock_x(on: bool) -> void:
+	if (xp.lock_target != null) != on:
+		xp.toggle_lock()
 
 
 ## Both knights back in a known state, the player `distance` in front of the Hunter, facing it.

@@ -1,14 +1,14 @@
 # Darkbloodsouls Ring
 
-A Godot 4.7 soulslike boss-fight prototype: a knight against two bosses, the Mossbound Colossus (a stone
-golem) and the Fallen Hunter (a knight with your own tools).
+A Godot 4.7 soulslike boss-fight prototype: a knight against three bosses, the Mossbound Colossus (a stone
+golem), the Fallen Hunter (a knight with your own tools) and the Hollow Executioner (a headsman who feints).
 It has trick weapons with two forms each in the style of Bloodborne, and rally: hit back quickly to
 win back health you just lost. It also has rolling and backstepping with invincibility frames, lock-on,
 stamina, chargeable heavy attacks, a healing flask, and a poise meter that drops the boss to one knee
 so you can land a critical hit. It has a title screen, pause and settings menus, synthesised sound
 effects, weapon trails and hit effects, and a whip that curls as it swings.
 
-It also plays online: up to four players against either boss, one hosting and the others joining by IP address.
+It also plays online: up to four players against any boss, one hosting and the others joining by IP address.
 
 Working on it with Claude Code? See [CLAUDE.md](CLAUDE.md) for the workflow and the gotchas.
 
@@ -45,6 +45,8 @@ From the title choose **Online co-op**:
 - **In the fight:**
   - The boss has 75% more health for each extra knight.
   - It goes after the nearest knight, favouring whoever has been hurting it.
+  - The Hollow Executioner marks one knight at a time for execution; the others break the mark by
+    staggering it.
   - If you fall while a teammate fights on, you watch through their eyes. The fight is lost when everyone
     is down.
   - Only the host can start the next fight. Pausing doesn't stop the world.
@@ -77,8 +79,8 @@ From the title choose **Online co-op**:
 ## Menus and settings
 
 - **Title screen:** the camera circles the arena. Its buttons are Fight, Settings, Controls and Quit.
-- **Boss select:** Fight opens it. Pick the Mossbound Colossus or the Fallen Hunter (W/S, the arrows, the D-pad or
-  keys 1–2). Picking the other boss reloads the arena with it. Bosses you've beaten are marked "felled" (saved).
+- **Boss select:** Fight opens it. Pick the Mossbound Colossus, the Fallen Hunter or the Hollow Executioner (W/S, the arrows,
+  the D-pad or keys 1–3). Picking the other boss reloads the arena with it. Bosses you've beaten are marked "felled" (saved).
 - **Loadout:** pick a weapon with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a click or A.
   Retrying after a death or a win comes straight back here with your last pick and the same boss; Esc or B from
   there goes to the boss select, then the title.
@@ -94,13 +96,13 @@ Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepa
 
 ## Sound and effects
 
-- **Sounds:** every sound is synthesised by `tools/make_sounds.py`, 40 files across 26 sounds with variants.
+- **Sounds:** every sound is synthesised by `tools/make_sounds.py`, 51 files across 34 sounds with variants.
   That covers swings (light, heavy, whip), stone impacts, footsteps for both characters, the golem's roar,
-  grinding windups, slam boom and death, rolls, the transform click, the flask, rally, the critical hit,
+  grinding windups, slam boom and death, the Executioner's growl, chain rattle and armour clanks, rolls, the transform click, the flask, rally, the critical hit,
   the death and victory stings, and menu clicks. In-world sounds are positional.
 - **Effects:**
   - Weapons leave a fading trail while they can hit.
-  - Hits on the golem throw stone chips and sparks; hits on the knight throw blood.
+  - Hits on the golem throw stone chips; hits on the Executioner's iron throw sparks; hits on the knight throw blood.
   - A critical hit adds a big spray and a flash of light.
 - **The HUD:**
   - A boss's name crosses the screen when it wakes.
@@ -144,11 +146,14 @@ wherever you aim: at your lock target, at an enemy roughly ahead, or straight ah
 - **What can't be parried:** shooting too early does nothing special, and the slams, stomp and burst can't
   be parried at all.
 
-**The tell:** while an attack can be parried, the golem's core, joints and crystals flare, and the Hunter's
-visor goes white-hot. Shoot while it's glowing.
+**The tell:** while an attack can be parried, the golem's core, joints and crystals flare, the Hunter's
+visor goes white-hot, and the Executioner's eyes and axe edge blaze. Shoot while it's glowing.
 
 **The Fallen Hunter** can be parried too: shoot it in an attack's windup or while it drinks. It carries a gun as
 well: its shot in *your* attack's windup, from within 9 m, staggers you for 0.9 s.
+
+**The Hollow Executioner** can be parried in its overhead, sweep and feint, but its feint flares only before
+the real swing: a shot at the raise does nothing.
 
 **Two-handed forms:** as in Bloodborne, they put the gun away (the HUD says "Gun holstered"), so shooting
 is part of the trade-off when you transform.
@@ -280,6 +285,27 @@ its blood allows.
   fight it hits 25% harder, does 20% more poise damage, decides faster, dodges and parries more often, and its
   combos run one swing longer.
 
+### The Hollow Executioner (1150 HP)
+
+A towering headsman in an iron cage hood, with a crescent axe. It's slow to turn (2.3 rad/s) and walks at
+2.4 m/s, but its axe reaches 4.4 m. Its iron armour throws sparks. The head takes 1.25× damage.
+
+| Attack | When | Tells | Live frames (30 fps) | Damage |
+|---|---|---|---|---|
+| Overhead | up to 4.4 m, in front | Raises the axe; stops turning at frame 32. Parry 26–38. May chain into a sweep | Blade 41–47, shockwave 44–47 | 46 (knockdown) / 22 |
+| Delayed overhead | the same, more often when you've been rolling | Freezes at the top for 0.75 s. Parry 33.5–39, after the hold | Same | Same |
+| Feint | up to 4.2 m | The overhead's raise and pause (no tell), then the axe whips round sideways. Parry 44–50. More often after you've shot at it | Blade 50–58 | 46 (knockdown) |
+| Sweep | up to 4.4 m, 60° either side | A long sideways wind-up. Parry 22–32. May chain into an overhead | Blade 33–43 | 46 (knockdown) / 30 (haft) |
+| Kick | up to 2.3 m, much more often under 2 m | A quick lift of the knee | Foot 12–17 | 24 (knockdown) |
+| Chain spin (phase two) | up to 8 m | Throws the axe out on a chain and whirls it round itself, widening from 2.2 m to 8 m | 22–108 | 40 (knockdown) |
+
+- **Poise** is 110. A break drops it to one knee, leaning on its axe, open to the 280 critical hit.
+- **Phase two** (at half health) adds the chain spin and makes it faster. Roll through the axe as it comes round,
+  or stay beyond 8 m.
+- **The mark** (co-op only): every 16 s it marks its target for execution. That knight takes 1.5× damage from it
+  and it hunts nobody else, for 12 s or until it's staggered: a parry or a poise break by anyone ends the mark.
+  The marked knight sees "Marked for execution" and a red ring over their head; teammates see it by their name.
+
 ## Tuning
 
 Almost everything is an exported variable. Select the Player or Golem node in `scenes/main.tscn` (or the root
@@ -301,10 +327,12 @@ scenes/main.tscn        arena, lighting, player, golem, camera, HUD
 scenes/player.tscn      the knight: model, body collider, hurtbox
 scenes/golem.tscn       the golem model and its body collider
 scenes/hunter.tscn      the Fallen Hunter: the knight on the enemy layers, hitting the player's hurtbox
+scenes/executioner.tscn the Hollow Executioner's model and body collider
 scripts/player.gd       movement, roll/backstep/sprint, stamina, weapons and transforms, rally, flask, critical, lock-on, hit reactions
 scripts/weapon_data.gd  the four trick weapons: both forms' movesets, reach, hitboxes, rally
 scripts/golem.gd        AI, attacks, poise and stagger, bone-attached hit/hurtboxes, death
 scripts/hunter.gd       the Fallen Hunter: player.gd driven by an AI, with a boss's flinches, poise, kneel and frenzy
+scripts/executioner.gd  the Hollow Executioner: golem.gd with its own moves, the feint, the chain spin and the mark
 scripts/boss_data.gd    the bosses on the boss select screen and their scenes
 scripts/net.gd          online sessions: hosting, joining, the lobby's roster, starting a fight together (autoload "Net")
 scripts/knight_net.gd   a knight's link online: snapshots and moves to the other machines, replicas replaying them
@@ -330,6 +358,7 @@ scripts/debug_shapes.gd the see-through hit/hurtbox meshes shown with F1
 assets/knight/          knight.glb and the Blender script that builds, rigs and animates it
 assets/weapons/         weapons.glb (all eight forms) and its Blender script
 assets/golem/           golem.glb and its Blender script (plus render.py for previews)
+assets/executioner/     executioner.glb and its Blender script
 assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, spires, rubble) and its Blender script
 assets/sfx/             the generated sound effects
 tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
@@ -347,7 +376,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 160 checks (add `-- hunter` to run only the Fallen Hunter's, in about a minute):
+The test runs 177 checks (add `-- hunter` or `-- executioner` to run only that boss's, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
@@ -376,6 +405,12 @@ The test runs 160 checks (add `-- hunter` to run only the Fallen Hunter's, in ab
   - Its swing and shot landing, scaled.
   - A free fight where it attacks and dodges.
   - Drinking when low, the frenzy at half health, and its death ending the fight.
+- **Hollow Executioner:**
+  - It replaces the golem when chosen, with its boxes and metal hits, and a sword reaches it from 1.8 and 2.2 m.
+  - The overhead's tell and landing, and parrying it; the feint showing no tell (and ignoring a shot) during
+    its raise, parrying its real swing, and its sweep landing; feinting more after being shot at.
+  - The sweep, the kick's knockdown, the chain spin catching a knight at 6.5 m and missing one at 10.5 m.
+  - The mark with two knights: the extra damage, the HUD line, and a poise break ending it; its death.
 - **Menus:** settings saving to disk, title → boss select → loadout → fight, back between them, pause, back and
   resume, the pause menu after the fight ends, back from a post-fight loadout going to the boss select and then the
   title, and only the first ending getting a banner.
@@ -383,15 +418,16 @@ The test runs 160 checks (add `-- hunter` to run only the Fallen Hunter's, in ab
   and death (which also clears the buff readout).
 
 `tools/net-test.sh` runs the online checks: a real host and client on this machine, over localhost, for each boss,
-then three knights (about three minutes); `--relay` runs them through a relay instead (see `docs/online.md`). They cover joining, loading in together, knights and moves replicating, hits judged on the
-right machine in both directions, a poise break and a critical hit across the network, the boss's death, and leaving.
+then three knights (about four minutes); `--relay` runs them through a relay instead (see `docs/online.md`). They cover joining, loading in together, knights and moves replicating, hits judged on the
+right machine in both directions, a poise break and a critical hit across the network, the Executioner's mark, the boss's death, and leaving.
 
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.
 
 `res://tests/hunter_shots.tscn -- <folder>` renders the boss select and the Fallen Hunter (title card, a swing, the
 parry tell, the kneel, the frenzy, a fight, low health), `res://tests/golem_shots.tscn -- <folder>` the golem's
-moves, its parry tell and phase two, and
+moves, its parry tell and phase two, `res://tests/executioner_shots.tscn -- <folder>` the Executioner's
+moves, the chain spin, the mark and its death, and
 `res://tests/arena_shots.tscn -- <folder>` the arena from four angles.
 `res://tests/shots.tscn -- <folder>` renders the menus, a weapon trail with hit sparks, the whip mid-lash,
 strafing, the critical hit and the pause menu. It needs a display, not `--headless` (see CLAUDE.md).
@@ -404,6 +440,7 @@ Everything is generated in Blender. The scripts cover the meshes, the rigs and e
 blender -b -P assets/knight/source/build_knight.py -- /tmp/knight && cp /tmp/knight/knight.glb assets/knight/
 blender -b -P assets/weapons/source/build_weapons.py -- /tmp/weapons && cp /tmp/weapons/weapons.glb assets/weapons/
 blender -b -P assets/golem/source/build_golem.py -- /tmp/golem && cp /tmp/golem/golem.glb assets/golem/
+blender -b -P assets/executioner/source/build_executioner.py -- /tmp/executioner && cp /tmp/executioner/executioner.glb assets/executioner/
 blender -b -P assets/arena/source/build_arena.py -- /tmp/arena && cp /tmp/arena/arena.glb assets/arena/
 ```
 

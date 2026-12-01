@@ -7,6 +7,7 @@ regenerate, and commit the `.glb` with the script change.
 |---|---|---|
 | `assets/knight/source/build_knight.py` | `assets/knight/knight.glb` | rig, bevelled armour (pauldrons, couters, gauntlets, faulds, tassets, knee cops, greaves, sabatons), a crested helm, the cape on three bones, flask; actions Idle, Run, Roll, Backstep, Light1, Light2, Heavy, Drink, Hit, Knockdown, Death, Critical, TwoH_Idle/Run/Slash/Sweep/Heavy, Spin, Lash, Thrust, Transform, Shoot, plus StrafeL/R and QuickstepL/R/B (and TwoH_ versions) from the `strafe()` and `quickstep()` helpers |
 | `assets/golem/source/build_golem.py` | `assets/golem/golem.glb` | chiselled rocks rigidly bound to bones, knuckled fists, a jaw, a back ridge, glowing joint orbs and crystals; actions Idle, Walk, Slam, Sweep, SweepBack, Stagger, Stomp, Charge, Burst, Roar |
+| `assets/executioner/source/build_executioner.py` | `assets/executioner/executioner.glb` | the Hollow Executioner: a cage hood with ember eyes, chains across the chest, an apron, pauldrons, and a crescent axe on its own `axe` bone (child of `hand.R`) with an ember edge; actions Idle, Walk, Overhead, Feint, Sweep, Kick, Stagger, ChainSpin, Roar, Death |
 | `assets/weapons/source/build_weapons.py` | `assets/weapons/weapons.glb` | both forms of every trick weapon plus the pistol, in grip space |
 | `assets/arena/source/build_arena.py` | `assets/arena/arena.glb` | the arena pieces (see [arena.md](arena.md)) |
 | `assets/golem/source/render.py` | PNGs | Cycles renders of a rig's actions for checking poses |
@@ -73,5 +74,10 @@ are often wrong. Eevee needs a GPU, so `render.py` uses Cycles on the CPU.
   remodel must keep one emissive material for the core, eyes, orbs and crystals.
 - **Cycles washes out emissive parts** to white in `render.py` previews. Check the crystals' colour in
   the game's screenshots instead.
+- **Hiding a part for a move:** the Executioner's `axe` bone is listed in `SCALED`, so it gets scale keys;
+  ChainSpin scales it to almost nothing (frames 20–110) while the game flies a runtime copy on a chain.
+  Other bones get no scale keys, so their actions can't shrink them by accident.
+- **Glow on other bosses:** the Executioner's eyes and axe edge share one emissive material (Ember), which
+  `_find_glow()` treats as its core, so its parry tell flares them.
 - **Cape material:** it's double-sided (`use_backface_culling = False`, exported as glTF `doubleSided`),
   because the cape is one sheet.

@@ -30,6 +30,7 @@ func setup(b: Node3D) -> void:
 		if b is Golem:
 			b.attack_started.connect(func(attack: StringName) -> void: _attack.rpc(attack))
 			b.poise_broken.connect(func() -> void: _break.rpc())
+			b.net_event.connect(func(kind: StringName, data: Variant) -> void: _event.rpc(kind, data))
 	elif b is Golem:
 		b.make_puppet()  # the Hunter is made a replica by its KnightNet
 
@@ -68,6 +69,11 @@ func _phase(n: int) -> void:
 @rpc("authority", "reliable")
 func _break() -> void:
 	boss._break_poise()
+
+
+@rpc("authority", "reliable")
+func _event(kind: StringName, data: Variant) -> void:
+	boss.apply_net_event(kind, data)
 
 
 @rpc("authority", "reliable")

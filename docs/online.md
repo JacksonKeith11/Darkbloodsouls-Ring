@@ -67,7 +67,10 @@ lobby screens in `scripts/menus.gd`, and `tests/net_test.gd` with `tools/net-tes
       walk or idle in the 20 Hz snapshot and follow its position.
     - The Hunter is a knight, so it travels by `KnightNet` like a player. Its kneel replays through
       `_break_poise` and its frenzy as an attack with the move key `frenzy`.
-    - Waking, phase two and death go through `BossNet` for both bosses.
+    - The Executioner is a `Golem` underneath, so it travels exactly like the golem. Its mark is a
+      `net_event` (`&"mark"`, the knight's node name or `""`), which `BossNet` relays with `_event` and
+      replicas apply in `apply_net_event()`.
+    - Waking, phase two and death go through `BossNet` for every boss.
 - **Online differences:**
   - Hit-stop is off (`Game.hit_stop`), because it slows the engine clock and every machine must keep the
     same one.

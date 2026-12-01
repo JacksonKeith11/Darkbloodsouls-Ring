@@ -2,12 +2,13 @@
 
 | File | Runs | What it does |
 |---|---|---|
-| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 125 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
+| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 175 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
 | `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |
-| `tools/net-test.sh` (runs `tests/net_test.tscn` and `tests/net_three.tscn`) | `tools/net-test.sh [--relay] [golem\|hunter]` | the online checks: a real host and clients over localhost, direct or through a relay (see [online.md](online.md)) |
+| `tools/net-test.sh` (runs `tests/net_test.tscn` and `tests/net_three.tscn`) | `tools/net-test.sh [--relay] [golem\|hunter\|executioner]` | the online checks: a real host and clients over localhost, direct or through a relay (see [online.md](online.md)) |
 | `tests/hunter_shots.tscn` | needs a display | the boss select, and the Fallen Hunter: title card, swing, parry tell, kneel, frenzy, fight, low health |
+| `tests/executioner_shots.tscn` | needs a display | the Hollow Executioner: the overhead's tell and impact, the feint, sweep, kick, kneel, the chain spin, the mark, death |
 
 ## The combat test
 
@@ -28,6 +29,9 @@
 - **The Fallen Hunter's checks** (`_hunter_checks()`, run alone with `-- hunter`) use a third `main.tscn`
   with `Game.boss_id = &"hunter"`. `_hreset(distance)` resets both knights. The test sets
   `Game.boss_id` back to the golem at the start and the end.
+- **The Executioner's checks** (`_executioner_checks()`, run alone with `-- executioner`) work the same
+  way with `_xreset(distance)`, plus `_until_frame(f)` to wait for a frame of its current animation.
+  The mark check adds a second knight to that `main.tscn` and removes it after.
 - **The menu checks** use a second `main.tscn` instance (`m2`) with menus on, and a standalone
   `menus.gd` for the loadout's back button.
 - **New mechanics:** add a check for each one, printed with `_check(ok, "what it proves (value)")`.

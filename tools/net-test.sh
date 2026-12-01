@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Online co-op checks: a host and a client on this machine, against each other over localhost.
-#   tools/net-test.sh [--relay] [golem|hunter]     (about a minute per boss; both if none is given),
+#   tools/net-test.sh [--relay] [golem|hunter|executioner]   (about a minute per boss; all three if none is given),
 # then a round with three knights.
 # --relay goes through a relay instead of a direct connection: DBR_RELAY_URL must name a running one
 # (the website's app/gamerelay, e.g. `uvicorn app.main:app --port 8765` in that repo, then
@@ -13,7 +13,7 @@ if [ "${1:-}" = "--relay" ]; then
   [ -n "${DBR_RELAY_URL:-}" ] || { echo "--relay needs DBR_RELAY_URL"; exit 2; }
 fi
 bosses=("${1:-golem}")
-[ -z "${1:-}" ] && bosses=(golem hunter)
+[ -z "${1:-}" ] && bosses=(golem hunter executioner)
 logs=$(mktemp -d)
 export DBR_CODE_FILE="$logs/code"
 status=0

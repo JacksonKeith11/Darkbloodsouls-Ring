@@ -56,6 +56,23 @@
     (`_flash()`). The overlay is additive: a blended one, even at 30%, flattened the model into a tan
     silhouette under the night lighting.
 
+## Hooks for bosses built on it
+
+The Executioner extends `Golem` (see [executioner.md](executioner.md)). What a subclass can change:
+
+- **Data:** `attacks`, `hitbox_defs`, `hurtbox_defs` and the stats. Set them in `_init()`, which runs
+  before `_ready()` builds the boxes.
+- **`sounds`:** a map from the golem's sound slots (`wake`, `roar`, `windup`, `charge`, `whoosh`, `step`,
+  `death`, `struck`) to sound names.
+- **`hit_kind`:** what the player's hits throw (see `_hit_effect` in [player.md](player.md)).
+- **`_weight(key, w, dist)`:** the situational weights. The golem's own (Stomp behind it, DelayedSlam
+  after rolls, punishing a drink, Burst up close) live in its version.
+- **`_attack_extra(a, frame, delta)`:** called every frame of an attack after the windows are set, for
+  motion the table can't describe (the chain spin).
+- **`_death_motion()`:** what the body does when it dies.
+- **`net_event(kind, data)` / `apply_net_event()`:** a boss-specific message from the host's boss to the
+  replicas, relayed by `BossNet` (the Executioner's mark).
+
 ## Adding a move
 
 1. Add an action to `build_golem.py` and regenerate (see [assets.md](assets.md)).

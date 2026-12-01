@@ -279,6 +279,36 @@ def build_all():
     save("ui_select", mix((env(sine(0.08, 660), 0.002, 0.03), 0.6, 0), (env(sine(0.12, 990), 0.002, 0.04), 0.7, 0.05)))
     save("ui_back", mix((env(sine(0.08, 880), 0.002, 0.03), 0.6, 0), (env(sine(0.12, 587), 0.002, 0.04), 0.7, 0.05)))
 
+    # --- the Hollow Executioner
+    # a low, rasping growl through the iron cage: a buzzing fundamental with breath, swelling
+    rng = random.Random(40)
+    sec = 1.6
+    out, ph = [], 0.0
+    for i in range(int(sec * SR)):
+        t = i / SR
+        f = 70 + 18 * math.sin(2 * math.pi * 3.1 * t) + 10 * rng.uniform(-1, 1)
+        ph += 2 * math.pi * f / SR
+        out.append(sum(math.sin(ph * k) / k for k in range(1, 9)) * (0.7 + 0.3 * rng.uniform(-1, 1)))
+    growl = lowpass(highpass(out, 50), lambda t: 700 + 400 * math.sin(math.pi * t / sec))
+    breath = env(bandpass(noise(sec, rng), 300, 1500), 0.2, 0.5, hold=0.6)
+    save("exec_growl", swell(mix((growl, 0.9, 0), (breath, 0.35, 0)), 0.35))
+    # its chains rattling as it winds up (the tell before every attack)
+    rng = random.Random(41)
+    chain = [0.0] * int(0.7 * SR)
+    for _ in range(22):
+        p = ping(0.1, [rng.uniform(2200, 5200), rng.uniform(5200, 7800)], 0.02, rng)
+        start = int(rng.uniform(0, 0.55) * SR)
+        for i, v in enumerate(p):
+            if start + i < len(chain):
+                chain[start + i] += v * rng.uniform(0.2, 0.7)
+    save("chain_rattle", chain)
+    # a weapon striking its iron
+    for v in range(1, 4):
+        rng = random.Random(50 + v)
+        save(f"metal_clank_{v}", mix((ping(0.45, [rng.uniform(500, 700), rng.uniform(1300, 1600), rng.uniform(2600, 3100)], 0.09, rng), 0.9, 0),
+                                     (highpass(env(noise(0.04, rng), 0.0005, 0.01), 2500), 0.6, 0),
+                                     (thump(0.2, 130, 70, 0.05), 0.5, 0)))
+
 
 if __name__ == "__main__":
     build_all()

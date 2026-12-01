@@ -16,11 +16,15 @@
   - Players are pooled, 32 of each kind. A full pool drops the sound.
 - **Volume:** everything plays on the `SFX` bus, which the settings' effects volume controls. Master
   volume is bus 0.
+- **Bosses' sounds:** each boss maps its slots to names in its `sounds` dictionary (see
+  [golem.md](golem.md)). The Executioner's are `exec_growl` (a low metallic snarl), `chain_rattle` (its
+  windups) and `metal_clank_1`–`3` (hits on its armour).
 
 ## Effects
 
-- **`Fx.burst(parent, at, kind, toward)`:** stone chips (`stone`), the knight's blood (`blood`), a
-  critical spray with a flash of light (`crit`), or the quickstep haze (`mist`).
+- **`Fx.burst(parent, at, kind, toward)`:** stone chips (`stone`), metal sparks (`sparks`, on the
+  Executioner), the knight's blood (`blood`), a critical spray with a flash of light (`crit`), or the
+  quickstep haze (`mist`).
 - **Gun:** `Fx.muzzle()` and `Fx.tracer()`.
 - **Golem:** `Fx.dust()` for the golem's impacts.
 - **`Fx.soft_dot()`:** the shared round fading sprite for mist, flames and ash. Don't modify the

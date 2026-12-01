@@ -26,6 +26,7 @@ var bullets_label: Label
 var blood_bar: StatBar
 var skill_label: Label
 var buff_label: Label
+var mark_label: Label  ## "Marked for execution": the Executioner has picked this knight
 var weapon_label: Label
 var _serif: SystemFont
 ## Only the first ending gets a banner (a Moonlight Wave can still fell the boss after you die).
@@ -161,6 +162,10 @@ func _ready() -> void:
 	watching.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	watching.visible = false
 	root.add_child(watching)
+	mark_label = _label("Marked for execution", 26, Color(1.0, 0.22, 0.16), _serif)
+	mark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark_label.visible = false
+	root.add_child(mark_label)
 
 
 	player.health_changed.connect(hp_bar.set_values)
@@ -180,6 +185,7 @@ func _ready() -> void:
 	player.buff_changed.connect(func(n: String, left: float) -> void:
 		buff_label.text = "%s  %ds" % [n, ceili(left)] if left > 0.0 else "")
 	player.refused.connect(_on_refused)
+	player.marked_changed.connect(func(on: bool) -> void: mark_label.visible = on)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -212,7 +218,10 @@ func bind_party(knights: Array[Player]) -> void:
 		bar.set_values(k.health, k.max_health)
 		_team_box.add_child(bar)
 		k.health_changed.connect(bar.set_values)
-		k.died.connect(func() -> void: l.text = Net.name_of(id) + "  (fallen)")
+		var name_line := func() -> void:
+			l.text = Net.name_of(id) + ("  (fallen)" if not k.is_alive() else "  (marked: stagger the boss)" if k.marked else "")
+		k.died.connect(name_line)
+		k.marked_changed.connect(func(_on: bool) -> void: name_line.call())
 		_team[k] = {"label": l, "bar": bar}
 
 
@@ -321,6 +330,8 @@ func _layout() -> void:
 	waiting.size = Vector2(vp.x, 40)
 	watching.position = Vector2(0, vp.y - 150.0)
 	watching.size = Vector2(vp.x, 26)
+	mark_label.position = Vector2(0, 60)
+	mark_label.size = Vector2(vp.x, 36)
 
 
 func _process(delta: float) -> void:
@@ -336,6 +347,8 @@ func _process(delta: float) -> void:
 	var low := clampf((0.4 - frac) / 0.25, 0.0, 1.0) if player.is_alive() else 0.0  # full strength at 15%
 	_hurt_flash = maxf(_hurt_flash - delta * 1.6, 0.0)
 	vignette.modulate.a = maxf(low * (0.6 + 0.2 * sin(_clock * 5.0)), _hurt_flash)
+	if mark_label.visible:
+		mark_label.modulate.a = 0.65 + 0.35 * sin(_clock * 6.0)
 	if _boss_dealt_left > 0.0:
 		_boss_dealt_left -= delta
 		if _boss_dealt_left <= 0.0:
