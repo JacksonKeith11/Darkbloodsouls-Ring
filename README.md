@@ -125,7 +125,10 @@ Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepa
   - The knight's cape hangs on spring bones. It billows behind a run, swings through rolls and stays out of
     the legs and back.
   - Locked on, the knight's head turns toward the target; the golem's head follows the knight while it's awake.
-  - A hit nudges the golem away from the blow and blinks it warm.
+  - A hit nudges a boss away from the blow and blinks it warm. A heavy one (70+ damage or 30+ poise damage: heavies,
+    finishers, a blow to the Clockwork Knight's key) shoves it harder and jolts it, its animation holding for a beat
+    even mid-attack, and between its attacks it flinches away from the side it was struck on (not again for 4 s,
+    so it can't be stunlocked; it never interrupts an attack). A flinch drops the Clockwork Knight's guard.
 - **The whip** is a simulated chain of blades that trails behind and curls through each lash. Its hitbox
   stays a straight line along its full reach, so the curl is only visual.
 - **Locked-on movement:** the knight strafes in eight directions (forward, the diagonals, sideways, backwards),
@@ -446,7 +449,8 @@ tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
 tools/make_music.py     synthesises assets/music: the title theme and each boss's two stems
 scripts/music.gd        plays the music: crossfades, the phase-two layer (autoload "Music")
 assets/music/           the generated music
-tools/net-test.sh       runs the online checks: a real host and clients on this machine (direct, or through a relay)
+tools/net-test.sh       runs the online checks: a real host and clients on this machine (direct, or through a relay), every round at once
+tools/check.sh          every check before a push: the combat test, then the online checks
 tools/build-release.sh  builds the Windows release zip (test, export, check, zip); tools/fetch-templates.py gets the export templates
 .github/workflows/      release.yml: builds and publishes a GitHub release (Actions → Release → Run workflow)
 scripts/relay_peer.gd   the relay transport: Godot's multiplayer over a WebSocket to the relay on the website
@@ -462,7 +466,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 233 checks (add `-- hunter`, `-- executioner`, `-- clockwork` or `-- modes` to run only those, in about a minute):
+The test runs 236 checks in about 25 seconds (`tools/check.sh` runs it and then the online checks, about 45 seconds) (add `-- hunter`, `-- executioner`, `-- clockwork` or `-- modes` to run only those, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Movesets:** the cleaver's chain running to its finisher, the heavy follow-up, a light after a heavy carrying on
@@ -481,6 +485,9 @@ The test runs 233 checks (add `-- hunter`, `-- executioner`, `-- clockwork` or `
 - **Feedback:** refused presses reporting what's missing (blood, a holstered gun, an empty flask), and the weapon
   hitbox's sweep step and debug box matching every form.
 - **Targeting:** soft-lock turning an attack, and switching between two locked targets.
+- **Hit reactions:** a light blow shoving the golem, a heavy one flinching it the right way and not again within the
+  cooldown, a heavy one mid-attack only jolting it, and the Clockwork Knight flinching with its guard down from a key
+  strike but not from a blocked one.
 - **Golem:** each of its moves landing where it should (the stomp behind it, the charge from 9 m, the delayed slam
   catching a roll timed for the normal one, the burst all round), its choices (charging from range,
   stomping loiterers, more delayed slams against rollers, no burst in phase one), combos, backing off, the
@@ -519,8 +526,8 @@ The test runs 233 checks (add `-- hunter`, `-- executioner`, `-- clockwork` or `
   and death (which also clears the buff readout).
 
 `tools/net-test.sh` runs the online checks: a real host and client on this machine, over localhost, for each boss,
-then three knights (about four minutes); `--relay` runs them through a relay instead (see `docs/online.md`). They cover joining, loading in together, knights and moves replicating, hits judged on the
-right machine in both directions, a poise break and a critical hit across the network, the Executioner's mark, the boss's death, and leaving.
+then three knights, every round at once (about 20 seconds); `--relay` runs them through a relay instead (see `docs/online.md`). They cover joining, loading in together, knights and moves replicating, hits judged on the
+right machine in both directions, a boss's flinch, a poise break and a critical hit across the network, the Executioner's mark, the boss's death, and leaving.
 
 The exit code is the number of failures. After adding a script with a new `class_name`, run
 `godot --headless --import` once first.

@@ -49,6 +49,14 @@
   the switch happens at the next CHASE or RECOVER, so it never cuts an attack short. It roars (a shove
   with no stagger to its poise), glows hotter, and moves faster. It shortens recovery, chains more and
   adds the Burst.
+- **Hit reactions** (`_react`, `_try_flinch`, `_flinch`): a hit doing `flinch_damage` (70) or `flinch_poise`
+  (30) is heavy. Every hit shoves the model away from the blow (`_recoil`, 0.07 m; 0.22 m when heavy), and a
+  heavy one jolts it: the animation holds for `jolt_time` (0.08 s), even mid-attack, which delays the attack's
+  frames by as much. Between attacks (CHASE or RECOVER), a heavy hit makes it flinch: the FLINCH state plays
+  `FlinchR` or `FlinchL` (struck from its right or left, `_side_of`), then a short recovery, and not again for
+  `flinch_cooldown` (4 s). Attacks are never interrupted, and a poise break wins over a flinch. The host
+  decides flinches and sends `net_event("flinch", side)`; replicas run `_react` themselves for the hits they
+  forward, so the shove and jolt show where the blow was struck. Bosses with no Flinch clips warn and skip it.
 - **Feel:**
   - `head_look` (a `LookAtModifier3D`) turns its head toward `player.head_point` while it chases,
     recovers or attacks, and eases off when it's dormant, kneeling or dead.

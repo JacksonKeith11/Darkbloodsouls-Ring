@@ -8,12 +8,14 @@ design numbers and the layout; this file covers how to work on it.
 ## Workflow
 
 - Work so far has been committed and pushed straight to `main`. There's no CI; releases are built by `.github/workflows/release.yml` (see `docs/release.md`).
-- Run the combat test before every push. It must end `RESULT: 0 failure(s)`:
-  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 8 minutes, 233 checks; `-- hunter`, `-- executioner`,
-  `-- clockwork` or `-- modes` runs only those).
+- Run the checks before every push: `tools/check.sh` runs the combat test and then the online checks (about
+  45 seconds) and exits non-zero on any failure. The combat test alone must end `RESULT: 0 failure(s)`:
+  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 25 seconds, 236 checks; `-- hunter`,
+  `-- executioner`, `-- clockwork` or `-- modes` runs only those). A run that never ends is a parse error in
+  the test: it can't start, so it can't quit. Look at its first lines.
 - Changing anything online (`net.gd`, `knight_net.gd`, `boss_net.gd`, the online parts of the player,
-  bosses or main), or adding a move or a boss: also run `tools/net-test.sh` (a real host and clients,
-  about three minutes). It must end `RESULT: online checks passed`. Changing `relay_peer.gd`: run it
+  bosses or main), or adding a move or a boss: the online checks must pass too (`tools/net-test.sh`, a
+  real host and clients, every round side by side, about 20 seconds). It must end `RESULT: online checks passed`. Changing `relay_peer.gd`: run it
   with `--relay` too, against a local copy of the website's relay (see `docs/online.md`).
 - When a change alters a design number, a control or how something works, update README.md in the same
   commit. Add a check to `tests/combat_test.gd` for each new mechanic.

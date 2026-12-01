@@ -441,6 +441,45 @@ func _ready() -> void:
 	await _seconds(2.0)
 	_check(golem.state != Golem.State.STAGGERED, "the golem gets back up")
 
+	# --- boss hit reactions: a heavy blow between its attacks makes it flinch away from the blow,
+	# never twice in a row; a light one only shoves it; mid-attack a heavy one jolts it but the attack goes on
+	await _reset(3.0)
+	var jab := Hitbox.new()
+	jab.source = player
+	jab.stagger = 1
+	add_child(jab)
+	player.global_position = golem.global_position + golem.global_basis.x * 3.0  # at its right
+	jab.global_position = player.global_position + Vector3.UP
+	jab.damage = 20.0
+	jab.poise_damage = 5.0
+	jab.token = 4001
+	golem.take_hit(jab, golem.hurtboxes[0])
+	var shoved: bool = golem.model.position.length() > 0.03 and golem.state == Golem.State.RECOVER
+	jab.damage = 90.0
+	jab.poise_damage = 40.0
+	jab.token = 4002
+	golem.take_hit(jab, golem.hurtboxes[0])
+	var flinched: bool = golem.state == Golem.State.FLINCH and golem.anim.current_animation == &"FlinchR"
+	await _seconds(1.2)
+	var recovered: bool = golem.state != Golem.State.FLINCH
+	golem._enter(Golem.State.RECOVER)
+	jab.token = 4003
+	golem.take_hit(jab, golem.hurtboxes[0])
+	_check(shoved and flinched and recovered and golem.state == Golem.State.RECOVER,
+		"a light blow shoves the golem; a heavy one from its right makes it flinch that way, then not again for a while")
+	await _reset(4.0)
+	golem.start_attack(&"Sweep")
+	await _frames(12)
+	jab.global_position = player.global_position + Vector3.UP
+	jab.token = 4004
+	golem.take_hit(jab, golem.hurtboxes[0])
+	var jolt_at: float = golem.anim.current_animation_position
+	await _frames(2)
+	_check(golem.state == Golem.State.ATTACK and is_equal_approx(golem.anim.current_animation_position, jolt_at),
+		"mid-attack, a heavy blow jolts it (its swing holds for a beat) but doesn't interrupt it")
+	await _seconds(0.3)
+	jab.queue_free()
+
 	# --- death
 	await _reset(2.8)
 	player.health = 10.0
@@ -1074,6 +1113,25 @@ func _clockwork_checks() -> void:
 	_check(is_equal_approx(hp - cw.health, 30.0) and is_equal_approx(poise - cw.poise, 25.0),
 		"striking the winding key does 1.5x damage (%.0f) and 2.5x poise damage (%.0f)" % [hp - cw.health, poise - cw.poise])
 	blow.queue_free()
+	# hit reactions: a heavy blow to the key makes it flinch, the shield knocked aside; a blocked one doesn't
+	await _creset(1.6, true)
+	var heavy := Hitbox.new()
+	heavy.damage = 70.0
+	heavy.poise_damage = 20.0
+	heavy.stagger = 1
+	heavy.source = cp
+	add_child(heavy)
+	heavy.global_position = cp.global_position + Vector3.UP
+	heavy.token = 3101
+	cw.take_hit(heavy, key)
+	var key_flinch: bool = cw.state == Golem.State.FLINCH and not cw.shield_up()
+	await _creset(3.0)
+	heavy.global_position = cp.global_position + Vector3.UP
+	heavy.token = 3102
+	cw.take_hit(heavy, chest)
+	_check(key_flinch and cw.state == Golem.State.RECOVER and cw.shield_up(),
+		"a heavy blow to its key makes it flinch with its guard down; one on the shield doesn't")
+	heavy.queue_free()
 	# a real swing at the shield rebounds; from behind it lands
 	await _creset(2.0)
 	hp = cw.health

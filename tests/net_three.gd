@@ -4,7 +4,7 @@ extends Node
 ## runs this scene with `-- host`, `-- client` or `-- client` again (add `relay` for the relay).
 ## The client with the lower peer id walks and is watched; the other backsteps and is watched.
 
-const PORT := 24712
+var PORT := int(OS.get_environment("DBR_PORT")) if OS.get_environment("DBR_PORT") != "" else 24712
 
 var role := "host"
 var failures := 0

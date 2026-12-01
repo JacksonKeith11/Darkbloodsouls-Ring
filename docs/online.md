@@ -70,6 +70,7 @@ lobby screens in `scripts/menus.gd`, and `tests/net_test.gd` with `tools/net-tes
       walk or idle in the 20 Hz snapshot and follow its position.
     - The Hunter is a knight, so it travels by `KnightNet` like a player. Its kneel replays through
       `_break_poise` and its frenzy as an attack with the move key `frenzy`.
+    - A boss's flinch is a `net_event` (`&"flinch"`, the side): the host decides it, replicas play it.
     - The Clockwork Knight is a `Golem` too: its winding (`tension`) rides in the snapshot (`tn`), and a
       swing that meets its shield rebounds on the attacker's own machine, where `take_hit` runs.
     - The Executioner is a `Golem` underneath, so it travels exactly like the golem. Its mark is a
@@ -92,9 +93,10 @@ lobby screens in `scripts/menus.gd`, and `tests/net_test.gd` with `tools/net-tes
 
 ## Testing
 
-`tools/net-test.sh [--relay] [golem|hunter]` runs a real host and client on this machine for each boss, then a
-round with three knights (`tests/net_three.tscn`: what one client does reaches the other through the
-host). It takes about three minutes; run it before pushing any change to the online code.
+`tools/net-test.sh [--relay] [golem|hunter|executioner|clockwork]` runs a real host and client on this machine for
+each boss, then a round with three knights (`tests/net_three.tscn`: what one client does reaches the other through
+the host). Every round runs at once, each on its own port (`DBR_PORT`, from 24720) and room-code file, so it takes
+about 20 seconds; run it (or `tools/check.sh`) before pushing any change to the online code.
 - `--relay` goes through a relay instead of ENet. `DBR_RELAY_URL` must name one: run the website's app
   (`python3 -m uvicorn app.main:app --port 8765` in that repo, after `pip install -r requirements.txt`),
   then `DBR_RELAY_URL=ws://127.0.0.1:8765/netrelay/ws tools/net-test.sh --relay`.

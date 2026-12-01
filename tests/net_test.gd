@@ -11,7 +11,8 @@ extends Node
 ## With `-- host <boss> shots <dir>` under a display, the host also saves a screenshot of the
 ## fight (both knights, the name tag, the teammate's bar).
 
-const PORT := 24711
+## DBR_PORT overrides it, so tools/net-test.sh can run every boss's round at once.
+var PORT := int(OS.get_environment("DBR_PORT")) if OS.get_environment("DBR_PORT") != "" else 24711
 
 var role := "host"
 var boss_id := &"golem"
@@ -116,6 +117,11 @@ func _host_golem(g: Golem, replica: Player) -> void:
 	await _mark(8)
 	# a poise break and the client's critical hit
 	await _wait_peer(9)
+	# a heavy blow makes it flinch; the client should see it
+	g._enter(Golem.State.RECOVER)
+	g._flinch_cd = 0.0
+	g._try_flinch(replica.global_position)
+	await _seconds(0.9)
 	var before := g.health
 	g._break_poise()
 	await _mark(10)
@@ -213,6 +219,8 @@ func _client_golem(me: Player) -> void:
 	me._enter(Player.State.MOVE)
 	_place_in_front(me, g, g.crit_distance - 0.1)
 	await _mark(9)
+	_check(await _until(func() -> bool: return String(g.anim.current_animation).begins_with("Flinch"), 1.5),
+		"the host's boss flinches here too")
 	await _wait_peer(10)
 	_check(await _until(func() -> bool: return g.crit_open(), 2.0), "the host's poise break kneels the golem here, open to a critical hit")
 	if g is Executioner:

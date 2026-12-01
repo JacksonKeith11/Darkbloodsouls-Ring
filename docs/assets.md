@@ -42,6 +42,9 @@ The regenerate commands are in CLAUDE.md.
     handles then give it speed, which skews the segment the same way, so `strike()` flattens the hit
     key's handles.
   - A key's interpolation shapes the segment *after* it, so put easing on the key that starts the move.
+- **Flinches:** the golem, the Executioner and the Clockwork Knight each have `FlinchR` and `FlinchL` (26 frames,
+  built by `flinch_keys(side)`): struck from the right, the right shoulder is driven back, so the torso turns
+  to its right; the first key eases out so the reel is sharp.
 - **Stances:** each character's `BASE` is its ready stance, and every action starts and ends there, so it
   sets the whole character's attitude: the knight low and guarded, the golem and the Executioner hunched.
   Changing it moves bones the attack keys don't override, so run the combat test after (every move must

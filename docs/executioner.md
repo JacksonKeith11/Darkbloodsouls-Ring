@@ -20,6 +20,7 @@ README has its numbers.
   - `_death_motion()` plays its Death action (the golem freezes its tween instead).
   - `sounds` maps the golem's sound slots (`wake`, `windup`, `struck`...) to its own.
   - `hit_kind = &"metal"`: weapons strike sparks and clank off it.
+- **Events:** its `apply_net_event()` handles the mark and passes anything else (a flinch) on to the golem's.
 - **The tell:** its eyes and the axe's edge use the emissive Ember material, which the golem's
   `_find_glow()` picks up. The parry window flares them, just as it flares the golem's core.
 

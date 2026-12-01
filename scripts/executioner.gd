@@ -265,6 +265,7 @@ func _break_poise() -> void:
 
 func apply_net_event(kind: StringName, data: Variant) -> void:
 	if kind != &"mark":
+		super.apply_net_event(kind, data)  # the golem's events (a flinch)
 		return
 	if marked and is_instance_valid(marked):
 		marked.set_marked(false)

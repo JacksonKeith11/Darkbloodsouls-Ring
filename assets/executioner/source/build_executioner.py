@@ -456,6 +456,17 @@ d_down = merge(d_knees, {"hips": {"loc": (0, -0.6, -1.2), "rot": (70, 0, 0)}, "s
 make_action("Death", [(0, BASE), (8, st_reel), (22, d_knees, "BOUNCE", "EASE_OUT"), (40, d_down, "BOUNCE", "EASE_OUT"),
                       (60, d_down)])
 
+# --- flinch (a heavy blow between its attacks): reels away from the side it was struck on, recovers (26 f).
+# "FlinchR" is struck from its right: the right shoulder is driven back, so the torso turns to its right.
+def flinch_keys(s):
+    reel = merge(BASE, {"hips": {"loc": (0.1 * s, 0.14, -0.14)}, "spine": {"rot": (4, 0, -10 * s)},
+                        "chest": {"rot": (6, 0, -24 * s)}, "head": {"rot": (-8, 0, -18 * s)},
+                        "upper_arm.L": {"rot": (-30 if s > 0 else 10, -28, 0)}})
+    settle = merge(reel, {"chest": {"rot": (10, 0, -15 * s)}, "hips": {"loc": (0.06 * s, 0.1, -0.12)}})
+    return [(0, BASE, "QUAD", "EASE_OUT"), (5, reel), (11, settle), (26, BASE)]
+make_action("FlinchR", flinch_keys(1))
+make_action("FlinchL", flinch_keys(-1))
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export

@@ -644,6 +644,18 @@ roar_shake = merge(roar_up, {"chest": {"rot": (-22, 3, 0)}, "head": {"rot": (-30
 make_action("Roar", [(0, BASE), (12, merge(gather, {})), (30, roar_up, "BACK", "EASE_OUT"), (38, roar_shake), (46, roar_up),
                      (54, roar_shake), (60, roar_up), (75, BASE)])
 
+# --- flinch (a heavy blow between its attacks): reels away from the side it was struck on, recovers (26 f).
+# "FlinchR" is struck from its right: the right shoulder is driven back, so the torso turns to its right.
+def flinch_keys(s):
+    reel = merge(BASE, {"hips": {"loc": (0.1 * s, 0.14, -0.12)}, "spine": {"rot": (0, 0, -9 * s)},
+                        "chest": {"rot": (2, 0, -22 * s)}, "head": {"rot": (-6, 0, -16 * s)},
+                        ("upper_arm.R" if s > 0 else "upper_arm.L"): {"rot": (12, 22 * s, 0)},
+                        ("upper_arm.L" if s > 0 else "upper_arm.R"): {"rot": (-34, -24 * s, 0)}})
+    settle = merge(reel, {"chest": {"rot": (6, 0, -14 * s)}, "hips": {"loc": (0.06 * s, 0.1, -0.1)}})
+    return [(0, BASE, "QUAD", "EASE_OUT"), (5, reel), (11, settle), (26, BASE)]
+make_action("FlinchR", flinch_keys(1))
+make_action("FlinchL", flinch_keys(-1))
+
 arm.animation_data.action = bpy.data.actions["Idle"]
 
 # ---------------------------------------------------------------- export

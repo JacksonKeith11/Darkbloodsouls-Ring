@@ -29,6 +29,9 @@ numbers.
 - **The three-cut combo:** the table allows one window per hitbox, so `blade` and `tip` are live 11–60 and
   `_attack_extra()` gates them to the cuts (`TRIPLE_CUTS`: 11–16, 31–36, 55–61), giving each cut a fresh
   token and `rearm()` so it can hit again.
+- **Flinching** (the golem's hit reactions): a heavy blow to the key flinches it, and `shield_up()` is false in
+  FLINCH, so its guard is down for a moment. A blocked blow never flinches it (no poise damage, a fraction of
+  the damage).
 - **Weights** (`_weight`): Bash ×5 under 2.2 m, Spin and Bash ×4 when someone's been behind it for a second
   (at its key), Thrust and Charge ×3 on a drinking knight, Charge ×1.5 beyond 8 m.
 

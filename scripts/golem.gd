@@ -30,7 +30,7 @@ signal attack_started(attack_name: StringName)
 signal net_event(kind: StringName, data: Variant)
 signal died
 
-enum State { DORMANT, CHASE, ATTACK, RECOVER, STAGGERED, DEAD }
+enum State { DORMANT, CHASE, ATTACK, RECOVER, STAGGERED, DEAD, FLINCH }
 
 const FPS := 30.0
 
@@ -74,6 +74,15 @@ var sounds := {
 @export var phase_two_walk := 1.35
 ## Recovery between attacks is this much shorter.
 @export var phase_two_recover := 0.6
+
+@export_group("Hit reactions")
+## A hit doing at least this much damage, or this much poise damage, is heavy: a bigger shove and a
+## jolt (its animation stops for `jolt_time`), and between its attacks a flinch.
+@export var flinch_damage := 70.0
+@export var flinch_poise := 30.0
+@export var jolt_time := 0.08
+## No flinching again for this long, so it can't be stunlocked.
+@export var flinch_cooldown := 4.0
 
 @export_group("Poise")
 ## Hidden meter; each hit takes its hitbox's poise_damage. At zero the golem kneels.
@@ -217,6 +226,9 @@ var _poise_wait := 0.0
 var _crit_taken := false
 var _in_critical := false
 var _recoil_tween: Tween
+var _flinch_cd := 0.0
+var _jolt_left := 0.0
+var _jolt_speed := 1.0
 ## Online: this golem is a replica of the host's (see make_puppet and boss_net.gd).
 var net_puppet := false
 var net: BossNet
@@ -378,6 +390,7 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	for k in _cooldowns:
 		_cooldowns[k] = maxf(_cooldowns[k] - delta, 0.0)
+	_flinch_cd = maxf(_flinch_cd - delta, 0.0)
 	if ai_enabled:
 		_pick_target(delta)
 	_watch_target(delta)
@@ -409,6 +422,16 @@ func _physics_process(delta: float) -> void:
 				_recover(delta)
 		State.DEAD:
 			_stop()
+		State.FLINCH:
+			_stop()
+			anim.speed_scale = 1.0
+			if not String(anim.current_animation).begins_with("Flinch"):
+				_recover_for = 0.25
+				_enter(State.RECOVER)
+	# a heavy blow jolts it: the animation holds for a beat, even mid-attack
+	if _jolt_left > 0.0:
+		_jolt_left -= delta
+		anim.speed_scale = 0.0 if _jolt_left > 0.0 else _jolt_speed
 	if state != State.STAGGERED and state != State.DEAD:
 		_poise_wait -= delta
 		if _poise_wait <= 0.0:
@@ -817,7 +840,7 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	if net_puppet:
 		# a replica: show the hit, and let the host's golem take it
 		_flash()
-		_recoil(from)
+		_react(from, damage, poise_damage)
 		net.forward_hit(damage, poise_damage, hitbox.stagger, hitbox.token, from, String(hitbox.source.name) if hitbox.source else "")
 		return true
 	return _apply_hit(damage, poise_damage, from, hitbox.source)
@@ -843,7 +866,7 @@ func _apply_hit(damage: float, poise_damage: float, from: Vector3, source: Node)
 	health = maxf(health - damage, 0.0)
 	health_changed.emit(health, max_health)
 	_flash()
-	_recoil(from)
+	var heavy := _react(from, damage, poise_damage)
 	Game.hit_stop(0.05)
 	Game.shake(0.12)
 	if state == State.DORMANT:
@@ -858,7 +881,52 @@ func _apply_hit(damage: float, poise_damage: float, from: Vector3, source: Node)
 		_poise_wait = poise_regen_delay
 		if poise <= 0.0:
 			_break_poise()
+			return true
+	if heavy:
+		_try_flinch(from)
 	return true
+
+
+## How a hit shows: a shove away from the blow, bigger for a heavy one, which also jolts it (on every
+## machine: replicas call this for the hits they forward). Returns whether the hit was heavy.
+func _react(from: Vector3, damage: float, poise_damage: float) -> bool:
+	var heavy := damage >= flinch_damage or poise_damage >= flinch_poise
+	_recoil(from, 0.22 if heavy else 0.07)
+	if heavy and state != State.DEAD:
+		if _jolt_left <= 0.0:
+			_jolt_speed = anim.speed_scale
+		_jolt_left = jolt_time
+	return heavy
+
+
+## (Host) a heavy hit between its attacks makes it flinch away from the blow, unless it flinched
+## a moment ago. Mid-attack it only jolts: its attacks carry on (bosses don't get stunlocked).
+func _try_flinch(from: Vector3) -> void:
+	if net_puppet or state not in [State.CHASE, State.RECOVER] or _flinch_cd > 0.0 or _phase_pending:
+		return
+	var side := _side_of(from)
+	_flinch(side)
+	net_event.emit(&"flinch", side)
+
+
+## Which side a blow came from: 1 its right, -1 its left (the node faces -Z, so +X is its right).
+func _side_of(from: Vector3) -> int:
+	var local := global_basis.inverse() * (from - global_position)
+	return 1 if local.x > 0.0 else -1
+
+
+func _flinch(side: int) -> void:
+	var clip := &"FlinchR" if side > 0 else &"FlinchL"
+	if not anim.has_animation(clip):
+		push_warning("%s: no %s animation; it won't flinch" % [name, clip])
+		return
+	_flinch_cd = flinch_cooldown
+	_jolt_left = 0.0
+	_stop()
+	anim.play(clip, 0.06)
+	anim.seek(0.0, true)
+	anim.speed_scale = 1.0
+	_enter(State.FLINCH)
 
 
 ## True while the current attack can be parried by a gunshot.
@@ -962,16 +1030,16 @@ func _release_critical() -> void:
 
 
 ## A small shove of the model away from the blow (it doesn't flinch, but it does feel it).
-func _recoil(from: Vector3) -> void:
+func _recoil(from: Vector3, amount := 0.07) -> void:
 	var away := global_position - from
 	away.y = 0.0
 	if away.length() < 0.01:
 		return
 	if _recoil_tween:
 		_recoil_tween.kill()
-	model.position = global_basis.inverse() * away.normalized() * 0.07
+	model.position = global_basis.inverse() * away.normalized() * amount
 	_recoil_tween = create_tween()
-	_recoil_tween.tween_property(model, "position", Vector3.ZERO, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(model, "position", Vector3.ZERO, 0.18 + amount).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _flash() -> void:
@@ -1011,8 +1079,9 @@ func _attack_extra(_a: Dictionary, _frame: float, _delta: float) -> void:
 
 
 ## (Replica) the host's boss did something a subclass defines (net_event).
-func apply_net_event(_kind: StringName, _data: Variant) -> void:
-	pass
+func apply_net_event(kind: StringName, data: Variant) -> void:
+	if kind == &"flinch" and state not in [State.DEAD, State.STAGGERED]:
+		_flinch(int(data))
 
 
 # ------------------------------------------------------------------ helpers

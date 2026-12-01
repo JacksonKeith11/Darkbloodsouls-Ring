@@ -2,18 +2,21 @@
 
 | File | Runs | What it does |
 |---|---|---|
-| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 233 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
+| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 236 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
 | `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |
-| `tools/net-test.sh` (runs `tests/net_test.tscn` and `tests/net_three.tscn`) | `tools/net-test.sh [--relay] [golem\|hunter\|executioner\|clockwork]` | the online checks: a real host and clients over localhost, direct or through a relay (see [online.md](online.md)) |
+| `tools/check.sh` | `tools/check.sh [--relay]` | everything before a push: the combat test, then the online checks; about 45 s |
+| `tools/net-test.sh` (runs `tests/net_test.tscn` and `tests/net_three.tscn`) | `tools/net-test.sh [--relay] [golem\|hunter\|executioner\|clockwork]` | the online checks: a real host and clients over localhost, direct or through a relay (see [online.md](online.md)); every round at once, each on its own port (`DBR_PORT`) and room-code file, about 20 s |
 | `tests/hunter_shots.tscn` | needs a display | the boss select, and the Fallen Hunter: title card, swing, parry tell, kneel, frenzy, fight, low health |
 | `tests/moveset_shots.tscn` | needs a display | the knight's finishers, heavy follow-ups and roll, backstep and sprint attacks, one- and two-handed, at their live frames |
 | `tests/executioner_shots.tscn` | needs a display | the Hollow Executioner: the overhead's tell and impact, the feint, sweep, kick, kneel, the chain spin, the mark, death |
 
 ## The combat test
 
-- **Speed:** it takes about 4 minutes and must end `RESULT: 0 failure(s)` before every push.
+- **Speed:** about 25 seconds (it runs as fast as the machine allows: `--fixed-fps` makes every frame a fixed
+  step, not a real-time one). It must end `RESULT: 0 failure(s)` before every push. Older notes said minutes:
+  those runs were on slower or busier machines. Time a run before deciding it's slow.
 - **Setup:**
   - It instances `scenes/main.tscn` with `start_menus = false` (straight into the fight) and turns the
     golem's AI off.
@@ -58,6 +61,13 @@ xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver vulkan --fixed-f
   look changes.
 
 ## Gotchas
+
+- **A run that never ends** is almost always a parse error in `combat_test.gd` (a variable declared twice in
+  `_ready()`'s long scope is the usual one): the script can't load, so nothing quits. Run it for a few
+  seconds and read the first lines. Use a timeout when running it in the background.
+- **The online rounds run together:** 11 Godot processes at once on a 4-core machine. They passed every
+  time in repeated runs, but they run in real time, so on a much slower machine a check with a short
+  `_until` limit could fail. Run one boss alone (`tools/net-test.sh golem`) to tell a flake from a bug.
 
 - **Calls that reload:** calling something that reloads the scene (`_restart`, the `title_requested`
   connection in `main.gd`) from the test restarts the test itself. Test those paths on a standalone
