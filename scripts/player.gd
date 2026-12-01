@@ -157,8 +157,27 @@ const BLEND := 0.08
 @export var transform_time := 0.5
 @export var transform_swap_at := 0.27
 @export var transform_move_speed := 2.0
-## How long an early press is remembered.
+## How long an early press is remembered. During a swing, a press for the next attack is held
+## until the swing lets it out (see combo_from), however early it came.
 @export var input_buffer := 0.3
+
+@export_group("Melee feel")
+## The next swing of a combo (or a heavy, skill or transform attack) starts this far into the
+## recovery (0 = as the blade passes, 1 = at the very end). Rolls cancel sooner (roll_cancel_after).
+@export var combo_from := 0.4
+## A roll can cancel a swing this long after its live frames end.
+@export var roll_cancel_after := 0.08
+## The lunge: how much of it is felt while the knight plants its feet at the start of the windup
+## (the step itself peaks as the blade comes round).
+@export var lunge_plant := 0.15
+## Hit-stop when your weapon lands (offline only): a light hit, a heavy one (80+ damage, a
+## two-handed swing or a heavy attack), and each hit of a multi-hit skill.
+@export var hit_stop_light := 0.06
+@export var hit_stop_heavy := 0.1
+@export var hit_stop_multi := 0.035
+## Camera shake when your weapon lands.
+@export var hit_shake_light := 0.08
+@export var hit_shake_heavy := 0.2
 @export var lock_range := 24.0
 @export var critical_damage := 280.0
 @export var critical_time := 1.3
@@ -457,7 +476,9 @@ func _anim_prefix() -> String:
 
 func _physics_process(delta: float) -> void:
 	state_time += delta
-	_buffer_left -= delta
+	# a press for the next attack waits out the swing in progress (souls-style queuing)
+	if not (state == State.ATTACK and _buffered in [&"attack", &"heavy", &"transform", &"skill", &"shoot"]):
+		_buffer_left -= delta
 	if _buffer_left <= 0.0:
 		_buffered = &""
 	_read_buttons(delta)
@@ -748,7 +769,13 @@ func _on_hit_landed(hurt: Hurtbox) -> void:
 	var dealt := sword_hitbox.damage * hurt.damage_multiplier
 	_on_damage_dealt(dealt)
 	var at := _contact_point(hurt)
+	var heavy: bool = dealt >= 80.0 or (state == State.ATTACK and (_move.cost >= 20.0 or form_data().two_handed))
 	_hit_effect(hurt, at, (global_position - at).normalized() + Vector3.UP, dealt >= 80.0)
+	# weight: a beat of hit-stop and a nudge of the camera, for the knight you control
+	if self == Game.local_player and not net_puppet:
+		var multi: bool = state == State.ATTACK and _move.has("hits")
+		Game.hit_stop(hit_stop_multi if multi else (hit_stop_heavy if heavy else hit_stop_light), 0.08)
+		Game.shake(hit_shake_heavy if heavy else hit_shake_light)
 
 
 ## Where the weapon meets a hurtbox: the closest point on the blade to the hurtbox's
@@ -997,7 +1024,7 @@ func _state_attack(delta: float) -> void:
 
 	var lunge := 0.0
 	if t < active_to and not charging:
-		lunge = m.lunge * (1.0 - t / active_to)
+		lunge = m.lunge * _lunge_shape(t / active_to, 0.8 * windup / active_to)
 	var fwd := _facing()
 	velocity.x = fwd.x * lunge
 	velocity.z = fwd.z * lunge
@@ -1039,13 +1066,29 @@ func _state_attack(delta: float) -> void:
 	else:
 		_sync(m.anim, [windup, active_to, total], WeaponData.ANIM_MARKS[m.anim], t)
 
-	# after the swing: keep the combo going, transform-attack, or roll out once the blade has passed
-	if t >= active_to and _try_actions(t >= active_to + 0.08, true, true):
+	# after the swing: roll out once the blade has passed; keep the combo going (or transform-attack,
+	# heavy, skill, shoot) once the recovery has had its moment, so a swing has weight to it
+	if t >= active_to and _try_actions(t >= active_to + roll_cancel_after, t >= active_to + m.recovery * combo_from, true):
 		return
 	if t >= total:
 		sword_hitbox.active = false
 		_fit_hitbox(1.0)
 		_enter(State.MOVE)
+
+
+## The lunge's speed over the windup and live frames (u from 0 to 1), as a multiple of the move's
+## `lunge`: planted at first, a step that peaks late in the windup (`peak`, 80% of it, so most of the
+## distance is covered as the blade goes live and the reach is as before), then a quick stop by the
+## end of the live frames. It covers the same distance as the old straight fade (lunge × time / 2).
+func _lunge_shape(u: float, peak: float) -> float:
+	peak = clampf(peak, 0.05, 0.95)
+	var f: float
+	if u < peak:
+		f = lunge_plant + (1.0 - lunge_plant) * pow(u / peak, 2.0)
+	else:
+		f = pow(1.0 - (u - peak) / (1.0 - peak), 2.0)
+	var area := peak * (lunge_plant + (1.0 - lunge_plant) / 3.0) + (1.0 - peak) / 3.0
+	return f * 0.5 / area
 
 
 func _start_skill() -> void:

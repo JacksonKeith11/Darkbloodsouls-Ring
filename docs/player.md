@@ -12,7 +12,9 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
   and lock, then calls `_state_<name>()`. `_enter(state)` resets `state_time`.
 - **Input is buffered.** `_read_buttons()` turns presses into `request(action)`. A request is held for
   `input_buffer` seconds, and each state calls `_try_actions(allow_roll, allow_attack, in_combo)` from
-  the moment it can be cancelled. Tests drive the player the same way, with `player.request(&"roll")`.
+  the moment it can be cancelled. During an attack, a press for the next attack, heavy, transform, skill or
+  shot doesn't count down: it's held until the swing lets it out (souls-style queuing). Rolls always use
+  the plain buffer. Tests drive the player the same way, with `player.request(&"roll")`.
 - **Refused presses.** `request()` drops an action that can never start (no blood for the skill, no
   bullets, gun holstered by a two-handed form, empty flask) and emits `refused(reason)`. The HUD flashes
   the readout that explains it. Add a case to `_lacking()` for any new resource-gated action.

@@ -169,12 +169,47 @@ func _ready() -> void:
 	player.request(&"attack")
 	await _seconds(0.35)
 	var after_first := golem.health
-	player.request(&"transform")
+	player.request(&"transform")  # pressed during the live frames: held until the combo point
 	await _frames(2)
-	_check(player.form == &"poleaxe" and player.state == Player.State.ATTACK, "transform mid-combo is a transform attack")
+	var still_first: bool = player.form == &"axe"
+	await _seconds(0.25)
+	_check(still_first and player.form == &"poleaxe" and player.state == Player.State.ATTACK,
+		"transform mid-combo is a transform attack, once the swing lets it out")
 	await _seconds(0.9)
 	_check(after_first - golem.health >= WeaponData.FORMS[&"poleaxe"].transform_attack.damage - 1.0,
 		"the transform attack deals its damage (%.0f)" % (after_first - golem.health))
+
+	# melee feel: combos keep a rhythm, the lunge plants then steps, and hits land with hit-stop
+	await _reset(6.0, &"saw_cleaver")
+	var first_swing: Dictionary = player.form_data().light[0]
+	var chain_at: float = first_swing.windup + first_swing.active + first_swing.recovery * player.combo_from
+	player.request(&"attack")
+	await _frames(3)
+	player.request(&"attack")  # mashed during the windup: held, not lost
+	await _seconds(chain_at - 0.1)
+	var held: bool = player._combo == 1 and player._buffered == &"attack"
+	await _seconds(0.15)
+	_check(held and player._combo == 2 and player.state == Player.State.ATTACK,
+		"a press during the windup chains the next swing at the combo point (%.2f s), not before" % chain_at)
+	await _reset(6.0, &"holy_sword")
+	var lunge_move: Dictionary = player.form_data().light[0]
+	var lunge_from := player.global_position
+	player.request(&"attack")
+	await _seconds(lunge_move.windup * 0.4)
+	var early := player.global_position.distance_to(lunge_from)
+	await _seconds(lunge_move.windup * 0.6 + lunge_move.active)
+	var whole := player.global_position.distance_to(lunge_from)
+	_check(early < whole * 0.2 and whole > lunge_move.lunge * (lunge_move.windup + lunge_move.active) * 0.4,
+		"the lunge plants first, then steps (%.2f of %.2f m by 40%% of the windup)" % [early, whole])
+	await _reset(2.0, &"saw_cleaver")
+	var stop_scale := [1.0]
+	var on_land := func(_h: Hurtbox) -> void: stop_scale[0] = Engine.time_scale
+	player.sword_hitbox.landed.connect(on_land)
+	player.request(&"attack")
+	await _seconds(0.8)
+	player.sword_hitbox.landed.disconnect(on_land)
+	await _seconds(0.3)
+	_check(stop_scale[0] < 0.5 and Engine.time_scale == 1.0, "a landed swing has a beat of hit-stop (time scale %.2f)" % stop_scale[0])
 
 	# reach: the whip hits from where the cane can't
 	await _reset(3.8, &"threaded_cane")
@@ -207,6 +242,12 @@ func _ready() -> void:
 	var lost := player.max_health - player.health
 	_check(lost > 0.0 and is_equal_approx(player.rally, lost), "a hit leaves its damage as rally (%.0f)" % player.rally)
 	await _seconds(0.5)
+	# hit back from the usual 2 m at an idle golem (the sweep leaves both at the edge of the cleaver's
+	# reach, where a hit depends on where the golem's arm is in its follow-through)
+	await _reset_golem_only()
+	player.global_position = golem.global_position + golem._forward() * 2.0
+	player.model.rotation.y = atan2(golem._forward().x, golem._forward().z)
+	player.reset_physics_interpolation()
 	var hp := player.health
 	var rally_before := player.rally
 	player.request(&"attack")

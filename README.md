@@ -222,7 +222,13 @@ and `scripts/arena.gd` lays it all out.
   cancelled into another roll or an attack from 0.44 s. It costs 16 stamina. Rolls trigger when you release
   the button, so the same button can sprint while held.
 - **Backstep** (not locked on): tapping dodge with no direction held hops 1.8 m back. You're invincible until 0.2 s. It costs 10 stamina.
-- **Input buffer:** a roll, attack, transform or drink pressed up to 0.3 s early still comes out.
+- **Input buffer:** a roll, attack, transform or drink pressed up to 0.3 s early still comes out. During a swing,
+  pressing attack again (or heavy, transform, skill, shoot) queues it however early you press.
+- **Combos have a rhythm:** the next swing starts 40% of the way into the current one's recovery, so a cleaver
+  chain runs about two swings a second and a greatsword chain about one and a quarter. A roll still cancels a
+  swing 0.08 s after it passes. Each swing plants the feet in its windup and steps in as the blade comes round.
+- **Hits have weight:** a landed blow freezes the action for a beat (0.06 s, 0.1 s for heavy and two-handed
+  hits) and nudges the camera. Offline only.
 - **Stamina:** 100. It refills at 50 per second after a 0.6 s pause, or a longer one if you run it dry. With an
   empty bar you can't roll or attack.
 - **Flask:** 4 charges, 45 HP each. The drink takes 1.1 s and the heal lands at 0.53 s. You can only shuffle while drinking.

@@ -14,8 +14,22 @@ the movesets and the skills table.
 - **Moves** come from `move(anim, windup, active, recovery, damage, poise, lunge, cost, charge)`.
   - `_start_attack()` sets the hitbox's damage, poise and a fresh `token`, then soft-locks.
   - `_state_attack()` runs windup → live frames → recovery. It holds a heavy at the top while the
-    button is down (up to +50% damage) and allows combo, transform-attack or roll presses once the
-    live frames end.
+    button is down (up to +50% damage). A roll can cancel `roll_cancel_after` (0.08 s) after the live
+    frames; the next swing, heavy, skill, shot or transform attack waits until `combo_from` (40%) of the
+    recovery has passed. A press for those made any time during the swing is held until then (see
+    `input_buffer` in [player.md](player.md)), so mashing gives a steady rhythm rather than a blur.
+- **Weight (the "Melee feel" exports on the player):**
+  - **The lunge** (`_lunge_shape()`): the knight plants (`lunge_plant`, 15% speed) at the start of the
+    windup, steps hardest at 80% of the windup, and stops by the end of the live frames. It covers the same
+    distance as a straight fade of `lunge` over windup and live frames would, and about 85% of it before
+    the blade goes live (the old fade: 89%), so reach is unchanged. Peaking right at the end of the windup
+    left 72% and cost about 5 cm at the moment of the strike.
+  - **Hit-stop:** a landed hit by the knight you control freezes the world briefly (`hit_stop_light`
+    0.06 s, `hit_stop_heavy` 0.1 s for 80+ damage, two-handed swings and heavies, `hit_stop_multi` 0.035 s
+    per hit of a multi-hit skill) and nudges the camera. Offline only: `Game.hit_stop` is off online.
+  - **Timings:** lights wind up 0.17–0.38 s and recover 0.36–0.62 s. Raising a windup slows the
+    animation's anticipation to match (`_sync`), which reads as weight; keep the live frames short so the
+    strike itself stays sharp.
 - **Transforming:** a plain transform (TRANSFORM state) swaps form at `transform_swap_at`. Pressed
   mid-combo, it swaps instantly and swings the new form's `transform_attack`.
 - **One hitbox, resized.**
@@ -50,6 +64,13 @@ the movesets and the skills table.
 4. Add a check to `tests/combat_test.gd`. The skill-cost loop already covers every form in `ORDER`.
 
 ## Gotchas
+
+- **Combo timings in tests:** a combo or transform press made mid-swing now starts at the combo point,
+  not two frames later. A check that presses during a swing must wait for
+  `windup + active + recovery × combo_from`.
+- **Edge-of-reach checks:** a check that swings at a boss still moving (an arm in its follow-through)
+  depends on exactly when the blade is live, so a timing change breaks it. The rally check now resets the
+  golem to idle and swings from 2 m.
 
 - **`ANIM_MARKS`** are seconds in the animation: end of windup, end of live frames, end. If an
   animation's keyframes change in Blender, update its marks, or the strike lands visually at the wrong
