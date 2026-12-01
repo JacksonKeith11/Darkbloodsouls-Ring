@@ -33,6 +33,8 @@ BONES = {
     "chest": ((0, 0, 1.35),    (0, 0, 1.6),      "spine"),
     "head":  ((0, 0, 1.6),     (0, 0, 1.9),      "chest"),
     "sword": (tuple(GRIP), tuple(GRIP + SWORD_DIR * 0.95), "hand.R"),
+    # the off-hand grip, mirrored: dual-wielded forms (the Twin Fangs) hang their second blade here
+    "sword.L": ((-GRIP.x, GRIP.y, GRIP.z), (-GRIP.x, GRIP.y + SWORD_DIR.y * 0.95, GRIP.z + SWORD_DIR.z * 0.95), "hand.L"),
     "flask": ((0.27, -0.1, 0.9), (0.27, -0.1, 1.0), "hand.L"),
     # the cape: three links down the back, angled slightly away from the legs
     "cape.1": ((0, 0.135, 1.56), (0, 0.165, 1.28), "chest"),
@@ -824,6 +826,30 @@ tt_draw = merge(TWO, {"spine": {"rot": (0, 0, -16)}, "chest": {"rot": (-4, 0, -3
 tt_stab = merge(TWO, lunge_legs, {"spine": {"rot": (8, 0, 4)}, "chest": {"rot": (12, 0, 10)}, "head": {"rot": (-15, 0, -6)},
                                   "upper_arm.R": {"rot": (-85, 8, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (40, 0, 0)}})
 strike("TwoH_Thrust", TWO, 7, tt_draw, 11, tt_stab, 25, follow=0.12)
+
+# ================================================================ dual blades (the Twin Fangs split)
+# both arms cut: an inward X-slash from arms spread wide (windup f6, live to f10, ends f24)
+tc_wide = merge(BASE, {"spine": {"rot": (-2, 0, 0)}, "chest": {"rot": (-8, 0, 0)}, "head": {"rot": (-4, 0, 0)},
+                       "upper_arm.R": {"rot": (-60, 70, 0)}, "forearm.R": {"rot": (-30, 0, 0)}, "hand.R": {"rot": (20, 0, 0)},
+                       "upper_arm.L": {"rot": (-60, -70, 0)}, "forearm.L": {"rot": (-30, 0, 0)}, "hand.L": {"rot": (20, 0, 0)}})
+tc_cross = merge(BASE, lunge_legs, {"spine": {"rot": (8, 0, 0)}, "chest": {"rot": (14, 0, 0)}, "head": {"rot": (-16, 0, 0)},
+                                    "upper_arm.R": {"rot": (-85, -15, 0)}, "forearm.R": {"rot": (-10, 0, 0)}, "hand.R": {"rot": (25, 0, 0)},
+                                    "upper_arm.L": {"rot": (-85, 15, 0)}, "forearm.L": {"rot": (-10, 0, 0)}, "hand.L": {"rot": (25, 0, 0)}})
+strike("Twin_Cross", BASE, 6, tc_wide, 10, tc_cross, 24, follow=0.15)
+
+# both blades from crossed overhead, rent down and outward: the finisher (windup f9, live to f13, ends f30)
+tr_cross = merge(BASE, {"hips": {"loc": (0, 0.03, 0.0)}, "spine": {"rot": (-8, 0, 0)}, "chest": {"rot": (-14, 0, 0)},
+                        "head": {"rot": (-6, 0, 0)},
+                        "upper_arm.R": {"rot": (-165, -12, 0)}, "forearm.R": {"rot": (-30, 0, 0)}, "hand.R": {"rot": (30, 0, 0)},
+                        "upper_arm.L": {"rot": (-165, 12, 0)}, "forearm.L": {"rot": (-30, 0, 0)}, "hand.L": {"rot": (30, 0, 0)}})
+tr_rend = merge(BASE, lunge_legs, {"hips": {"loc": (0, -0.07, -0.18)}, "spine": {"rot": (14, 0, 0)}, "chest": {"rot": (24, 0, 0)},
+                                   "head": {"rot": (-26, 0, 0)},
+                                   "upper_arm.R": {"rot": (-62, 40, 0)}, "forearm.R": {"rot": (-8, 0, 0)}, "hand.R": {"rot": (45, 0, 0)},
+                                   "upper_arm.L": {"rot": (-62, -40, 0)}, "forearm.L": {"rot": (-8, 0, 0)}, "hand.L": {"rot": (45, 0, 0)}})
+tr_dip = merge(BASE, {"hips": {"loc": (0, 0.02, -0.06)}, "chest": {"rot": (8, 0, 0)},
+                      "upper_arm.R": {"rot": (-50, 10, 0)}, "forearm.R": {"rot": (-90, 0, 0)},
+                      "upper_arm.L": {"rot": (-50, -10, 0)}, "forearm.L": {"rot": (-90, 0, 0)}})
+strike("Twin_Rend", BASE, 9, tr_cross, 13, tr_rend, 30, follow=0.12, extra=[(3, tr_dip)])
 
 # transform flourish (15 frames; the weapon changes at f8)
 tf1 = merge(BASE, {"chest": {"rot": (0, 0, -15)}, "head": {"rot": (-10, 0, 15)},

@@ -266,6 +266,8 @@ var _crit_target: Node3D
 var _crit_dealt := false
 var _anim_name := &""
 var _meshes := {}
+## Dual-wielded forms' second blades, on the off-hand grip (the sword.L bone), by mesh name.
+var _offhand_meshes := {}
 var _last_step_half := -1
 var _swing_sounded := false
 var trail: WeaponTrail
@@ -310,6 +312,10 @@ func _build_weapon_slot() -> void:
 	_gun_attach.name = "GunAttach"
 	_gun_attach.bone_name = "hand.L"
 	skeleton.add_child(_gun_attach)
+	var offhand := BoneAttachment3D.new()
+	offhand.name = "OffhandAttach"
+	offhand.bone_name = "sword.L"
+	skeleton.add_child(offhand)
 	var models: Node = load("res://assets/weapons/weapons.glb").instantiate()
 	for mi in models.find_children("*", "MeshInstance3D", true, false):
 		mi.get_parent().remove_child(mi)
@@ -321,11 +327,16 @@ func _build_weapon_slot() -> void:
 			pistol = mi
 			continue
 		mi.visible = false
+		if String(mi.name).ends_with("_offhand"):
+			offhand.add_child(mi)
+			_offhand_meshes[String(mi.name)] = mi
+			continue
 		attach.add_child(mi)
 		_meshes[String(mi.name)] = mi
 	models.free()
 	ModelUtil.use_vertex_colours(attach)
 	ModelUtil.use_vertex_colours(_gun_attach)
+	ModelUtil.use_vertex_colours(offhand)
 
 	# carries a bullet's damage into whatever it hits (it never overlaps anything itself)
 	_bullet = Hitbox.new()
@@ -443,9 +454,11 @@ func _set_form(index: int) -> void:
 	var f: Dictionary = WeaponData.FORMS[form]
 	for mesh_name in _meshes:
 		_meshes[mesh_name].visible = mesh_name == f.mesh
+	for mesh_name in _offhand_meshes:
+		_offhand_meshes[mesh_name].visible = mesh_name == f.get("offhand", "")
 	_fit_hitbox(1.0)
 	if pistol:
-		pistol.visible = not f.two_handed  # two-handed forms put the gun away
+		pistol.visible = not gun_away()
 	whip_rope.visible = form == &"whip"
 	whip_rope.straighten()
 	_combo = 0
@@ -469,7 +482,13 @@ func skill_data() -> Dictionary:
 
 
 func can_shoot() -> bool:
-	return bullets > 0 and not form_data().two_handed
+	return bullets > 0 and not gun_away()
+
+
+## Two-handed and dual-wielded forms put the gun away (as in Bloodborne).
+func gun_away() -> bool:
+	var f := form_data()
+	return f.two_handed or f.has("offhand")
 
 
 func form_data() -> Dictionary:
@@ -601,7 +620,7 @@ func _lacking(action: StringName) -> StringName:
 		&"skill":
 			return &"blood" if blood < skill_data().blood else &""
 		&"shoot":
-			if form_data().two_handed:
+			if gun_away():
 				return &"gun_holstered"
 			return &"bullets" if bullets <= 0 else &""
 		&"drink":

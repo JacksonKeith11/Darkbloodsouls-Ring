@@ -3,7 +3,9 @@ extends RefCounted
 ## The trick weapons. Each weapon has a normal form and a trick form; transforming swaps
 ## the model in the knight's hand and the moveset.
 ##
-## A form: name, two_handed (picks the two-handed idle/run), mesh (node in
+## A form: name, two_handed (picks the two-handed idle/run), offhand (optional: a second mesh for the
+## left hand, on the knight's sword.L bone; the form is dual-wielded, uses the one-handed stance and
+## puts the gun away), mesh (node in
 ## assets/weapons/weapons.glb), hitbox [centre along the weapon, length, width] in metres,
 ## rally (multiplier on health regained per hit), and its moveset, built the way the souls games
 ## build theirs:
@@ -24,7 +26,8 @@ extends RefCounted
 ## lunge is felt at the start: low plants the feet, high carries a dodge's or sprint's momentum).
 
 ## Display order on the loadout screen.
-const ORDER: Array[StringName] = [&"saw_cleaver", &"holy_sword", &"threaded_cane", &"hunter_axe"]
+const ORDER: Array[StringName] = [&"saw_cleaver", &"holy_sword", &"threaded_cane", &"hunter_axe",
+	&"bellbreaker", &"reapers_crook", &"twin_fangs"]
 
 const WEAPONS := {
 	&"saw_cleaver": {
@@ -41,6 +44,21 @@ const WEAPONS := {
 		"name": "Threaded Cane",
 		"blurb": "Quick, light cane that uncoils into a whip with enormous reach. Low poise damage.",
 		"forms": [&"cane", &"whip"],
+	},
+	&"bellbreaker": {
+		"name": "Bellbreaker",
+		"blurb": "A broad longsword; slot its blade into the bronze bell for a two-handed hammer that breaks poise like nothing else.",
+		"forms": [&"bell_sword", &"bell_hammer"],
+	},
+	&"reapers_crook": {
+		"name": "Reaper's Crook",
+		"blurb": "A hooked sickle that drinks deep (great rally); it unfolds into a long scythe with sweeping reach.",
+		"forms": [&"sickle", &"scythe"],
+	},
+	&"twin_fangs": {
+		"name": "Twin Fangs",
+		"blurb": "A quick curved dagger; split it in two for whirling dual-blade flurries (the gun goes away).",
+		"forms": [&"fang", &"fangs"],
 	},
 	&"hunter_axe": {
 		"name": "Hunter Axe",
@@ -69,6 +87,8 @@ const ANIM_MARKS := {
 	&"TwoH_Rising": [0.2, 0.333, 0.9],
 	&"TwoH_Leap": [0.367, 0.5, 1.2],
 	&"TwoH_Thrust": [0.233, 0.367, 0.833],
+	&"Twin_Cross": [0.2, 0.333, 0.8],
+	&"Twin_Rend": [0.3, 0.433, 1.0],
 	&"Transform": [0.267, 0.3, 0.5],
 	&"Shoot": [0.167, 0.2, 0.6],
 	&"Frenzy": [0.4, 0.5, 1.2],  # the Fallen Hunter's phase-two roar
@@ -247,6 +267,122 @@ static var FORMS := {
 		"backstep_attack": carried(move(&"TwoH_Thrust", 0.26, 0.14, 0.52, 56, 20, 5.0, 20)),
 		"sprint_attack": carried(armored(move(&"TwoH_Leap", 0.40, 0.15, 0.64, 80, 40, 5.5, 26))),
 	},
+	# Bellbreaker: a broad slashing longsword, steady poise; four swings ending overhead
+	&"bell_sword": {
+		"name": "Bellbreaker", "two_handed": false, "mesh": "bell_sword",
+		"hitbox": [0.56, 0.95, 0.16], "rally": 1.0,
+		"light": [
+			move(&"Light2", 0.22, 0.12, 0.44, 40, 14, 2.4, 14),
+			move(&"Light1", 0.22, 0.12, 0.44, 42, 14, 2.2, 14),
+			move(&"Light2", 0.20, 0.12, 0.44, 42, 14, 2.2, 14),
+			move(&"Light3", 0.30, 0.12, 0.54, 56, 26, 2.6, 18),
+		],
+		"heavy": [
+			armored(move(&"Heavy", 0.46, 0.16, 0.55, 84, 40, 1.6, 26, 0.6)),
+			armored(move(&"Heavy2", 0.40, 0.15, 0.52, 78, 36, 2.0, 24, 0.5)),
+		],
+		"transform_attack": move(&"Light3", 0.26, 0.12, 0.48, 52, 24, 2.2, 16),
+		"roll_attack": carried(move(&"RollSlash", 0.18, 0.11, 0.44, 42, 14, 3.0, 14)),
+		"backstep_attack": carried(move(&"Thrust", 0.20, 0.12, 0.46, 44, 16, 5.5, 16)),
+		"sprint_attack": carried(armored(move(&"Leap", 0.34, 0.12, 0.56, 60, 28, 5.5, 22))),
+	},
+	# the blade in the bell: a slow two-handed hammer, armoured throughout, the heaviest poise damage
+	&"bell_hammer": {
+		"name": "Bellbreaker (hammer)", "two_handed": true, "mesh": "bell_hammer",
+		"hitbox": [1.08, 0.95, 0.44], "rally": 0.9,
+		"light": [
+			armored(move(&"TwoH_Overhead", 0.46, 0.17, 0.72, 78, 44, 2.0, 26)),
+			armored(move(&"TwoH_Sweep", 0.42, 0.17, 0.68, 74, 40, 2.0, 26)),
+			armored(move(&"TwoH_Overhead", 0.50, 0.18, 0.78, 96, 56, 2.2, 30)),
+		],
+		"heavy": [
+			armored(move(&"TwoH_Heavy", 0.66, 0.20, 0.75, 140, 75, 1.2, 36, 0.7)),
+			armored(move(&"TwoH_Heavy2", 0.58, 0.20, 0.72, 128, 68, 1.6, 34, 0.6)),
+		],
+		"transform_attack": armored(move(&"TwoH_Heavy", 0.48, 0.20, 0.68, 110, 60, 1.6, 28)),
+		"roll_attack": carried(armored(move(&"TwoH_Rising", 0.32, 0.16, 0.60, 70, 34, 3.0, 26))),
+		"backstep_attack": carried(move(&"TwoH_Thrust", 0.30, 0.15, 0.60, 66, 30, 5.0, 24)),
+		"sprint_attack": carried(armored(move(&"TwoH_Leap", 0.46, 0.18, 0.72, 104, 58, 5.5, 30))),
+	},
+	# Reaper's Crook, folded: quick hooking cuts and the best rally; five swings
+	&"sickle": {
+		"name": "Reaper's Crook", "two_handed": false, "mesh": "sickle",
+		"hitbox": [0.42, 0.52, 0.32], "rally": 1.4,
+		"light": [
+			move(&"Light2", 0.17, 0.10, 0.36, 28, 8, 2.4, 11),
+			move(&"Light1", 0.17, 0.10, 0.36, 30, 8, 2.2, 11),
+			move(&"Light2", 0.16, 0.10, 0.36, 30, 8, 2.2, 11),
+			move(&"Light1", 0.16, 0.10, 0.36, 30, 8, 2.2, 11),
+			move(&"Light3", 0.24, 0.11, 0.46, 40, 16, 2.4, 14),
+		],
+		"heavy": [
+			move(&"Heavy", 0.38, 0.14, 0.46, 62, 24, 1.8, 20, 0.6),
+			move(&"Heavy2", 0.34, 0.13, 0.46, 58, 22, 2.0, 18, 0.5),
+		],
+		"transform_attack": move(&"Light1", 0.20, 0.10, 0.40, 38, 14, 2.2, 13),
+		"roll_attack": carried(move(&"RollSlash", 0.15, 0.10, 0.40, 32, 10, 3.0, 12)),
+		"backstep_attack": carried(move(&"Light2", 0.18, 0.10, 0.40, 32, 10, 4.5, 12)),
+		"sprint_attack": carried(move(&"Leap", 0.30, 0.11, 0.50, 46, 18, 5.5, 18)),
+	},
+	# unfolded into a scythe: long reach, wide sweeps, a spinning finisher
+	&"scythe": {
+		"name": "Reaper's Crook (scythe)", "two_handed": true, "mesh": "scythe",
+		"hitbox": [1.2, 1.5, 0.5], "rally": 1.2,
+		"light": [
+			move(&"TwoH_Sweep", 0.36, 0.16, 0.58, 52, 18, 1.8, 20),
+			move(&"TwoH_Sweep", 0.34, 0.16, 0.58, 54, 18, 1.8, 20),
+			move(&"TwoH_Slash", 0.34, 0.16, 0.58, 56, 20, 2.0, 20),
+			armored(move(&"Spin", 0.30, 0.47, 0.45, 64, 26, 0.4, 24)),
+		],
+		"heavy": [
+			armored(move(&"TwoH_Heavy2", 0.54, 0.18, 0.66, 96, 40, 1.6, 30, 0.6)),
+			armored(move(&"Spin", 0.30, 0.47, 0.45, 88, 36, 0.4, 28, 0.5)),
+		],
+		"transform_attack": move(&"TwoH_Sweep", 0.30, 0.16, 0.54, 60, 24, 2.2, 20),
+		"roll_attack": carried(move(&"TwoH_Rising", 0.24, 0.14, 0.52, 52, 20, 3.0, 20)),
+		"backstep_attack": carried(move(&"TwoH_Thrust", 0.26, 0.14, 0.52, 54, 20, 5.0, 20)),
+		"sprint_attack": carried(armored(move(&"TwoH_Leap", 0.40, 0.15, 0.64, 76, 36, 5.5, 26))),
+	},
+	# Twin Fangs: one dagger, the fastest swings and the shortest reach; five swings
+	&"fang": {
+		"name": "Twin Fangs", "two_handed": false, "mesh": "fang",
+		"hitbox": [0.36, 0.64, 0.16], "rally": 1.2,
+		"light": [
+			move(&"Light2", 0.14, 0.09, 0.32, 22, 5, 3.3, 9),
+			move(&"Thrust", 0.14, 0.09, 0.32, 23, 5, 2.8, 9),
+			move(&"Thrust", 0.13, 0.09, 0.32, 24, 5, 2.8, 9),
+			move(&"Light2", 0.13, 0.09, 0.32, 24, 5, 3.3, 9),
+			move(&"Light3", 0.20, 0.10, 0.42, 32, 10, 2.6, 12),
+		],
+		"heavy": [
+			move(&"Heavy", 0.34, 0.13, 0.42, 52, 18, 2.0, 18, 0.6),
+			move(&"Heavy2", 0.30, 0.12, 0.42, 48, 16, 2.2, 16, 0.5),
+		],
+		"transform_attack": move(&"Twin_Cross", 0.18, 0.10, 0.38, 36, 10, 2.6, 12),
+		"roll_attack": carried(move(&"RollSlash", 0.13, 0.09, 0.36, 28, 6, 3.2, 10)),
+		"backstep_attack": carried(move(&"Thrust", 0.15, 0.09, 0.36, 30, 6, 6.0, 10)),
+		"sprint_attack": carried(move(&"Leap", 0.28, 0.10, 0.46, 42, 14, 5.5, 16)),
+	},
+	# split in two: a blade in each hand (the gun goes away), cross-cuts and a rending finisher
+	&"fangs": {
+		"name": "Twin Fangs (split)", "two_handed": false, "mesh": "fangs", "offhand": "fangs_offhand",
+		"hitbox": [0.36, 0.64, 0.2], "rally": 1.3,
+		"light": [
+			move(&"Twin_Cross", 0.16, 0.10, 0.34, 26, 6, 2.6, 10),
+			move(&"Light2", 0.14, 0.09, 0.32, 22, 5, 3.3, 9),
+			move(&"Twin_Cross", 0.15, 0.10, 0.34, 26, 6, 2.6, 10),
+			move(&"Thrust", 0.14, 0.09, 0.32, 23, 5, 2.8, 9),
+			move(&"Twin_Rend", 0.22, 0.11, 0.46, 40, 14, 2.8, 14),
+		],
+		"heavy": [
+			move(&"Twin_Rend", 0.36, 0.14, 0.44, 58, 20, 2.0, 18, 0.6),
+			move(&"Twin_Cross", 0.32, 0.13, 0.44, 54, 18, 2.2, 16, 0.5),
+		],
+		"transform_attack": move(&"Light2", 0.16, 0.09, 0.34, 30, 8, 3.3, 11),
+		"roll_attack": carried(move(&"RollSlash", 0.13, 0.09, 0.36, 28, 6, 3.2, 10)),
+		"backstep_attack": carried(move(&"Thrust", 0.15, 0.09, 0.36, 30, 6, 6.0, 10)),
+		"sprint_attack": carried(move(&"Twin_Rend", 0.28, 0.11, 0.48, 46, 16, 5.5, 16)),
+	},
 }
 
 
@@ -279,4 +415,12 @@ static var SKILLS := {
 	&"axe": skill("Hunter's Rally", 50, move(&"Transform", 0.30, 0.05, 0.40, 0, 0, 0.0, 0),
 		{"no_hit": true, "buff": {"damage": 1.3, "poise": 1.3, "rally": 1.5, "time": 15.0}}),
 	&"poleaxe": skill("Whirlwind", 55, move(&"Spin", 0.25, 0.60, 0.50, 45, 18, 0.6, 24), {"hits": 3}),
+	&"bell_sword": skill("Tolling Edge", 45, move(&"Transform", 0.30, 0.05, 0.40, 0, 0, 0.0, 0),
+		{"no_hit": true, "buff": {"damage": 1.2, "poise": 1.6, "rally": 1.0, "time": 12.0}}),
+	&"bell_hammer": skill("Great Toll", 60, armored(move(&"TwoH_Heavy", 0.58, 0.20, 0.72, 90, 60, 1.2, 24)),
+		{"projectile": {"damage": 80.0, "poise": 60.0, "speed": 12.0, "range": 9.0}}),
+	&"sickle": skill("Bloodletting", 35, move(&"Light2", 0.14, 0.36, 0.36, 22, 6, 3.0, 10), {"hits": 3, "repeat": true}),
+	&"scythe": skill("Harvest", 55, move(&"Spin", 0.26, 0.64, 0.50, 40, 16, 0.6, 24), {"hits": 4}),
+	&"fang": skill("Viper Flurry", 35, move(&"Thrust", 0.12, 0.45, 0.30, 16, 3, 2.6, 10), {"hits": 5, "repeat": true}),
+	&"fangs": skill("Twin Tempest", 40, move(&"Twin_Cross", 0.14, 0.44, 0.36, 20, 5, 2.6, 10), {"hits": 4, "repeat": true}),
 }

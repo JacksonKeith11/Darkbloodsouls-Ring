@@ -47,7 +47,8 @@ func _ready() -> void:
 		if not player.anim.has_animation(a):
 			missing.append(a)
 	_check(missing.is_empty(), "knight has all 30 animations %s" % ("" if missing.is_empty() else str(missing)))
-	_check(player._meshes.size() == 8, "all 8 weapon forms are loaded (%d)" % player._meshes.size())
+	_check(player._meshes.size() == 14 and player._offhand_meshes.size() == 1,
+		"all 14 weapon forms and the off-hand blade are loaded (%d, %d)" % [player._meshes.size(), player._offhand_meshes.size()])
 
 	player.toggle_lock()
 	_check(player.lock_target == golem, "lock-on picks the golem")
@@ -282,6 +283,20 @@ func _ready() -> void:
 	player.take_hit(blow, player.hurtbox)
 	_check(player.state == Player.State.STAGGER, "a cleaver's light swing has no armour: a flinch interrupts it")
 	blow.queue_free()
+	# dual wielding: the Twin Fangs split into a blade in each hand, and the gun goes away
+	await _reset(6.0, &"twin_fangs", 1)
+	var refusal := [&""]
+	var on_refuse := func(r: StringName) -> void: refusal[0] = r
+	player.refused.connect(on_refuse)
+	player.request(&"shoot")
+	player.refused.disconnect(on_refuse)
+	var off: Node3D = player._offhand_meshes["fangs_offhand"]
+	seen = await _swings(&"attack", 1)
+	_check(off.visible and not player.pistol.visible and refusal[0] == &"gun_holstered" and seen == [&"Twin_Cross"]
+			and player._anim_prefix() == "",
+		"the split Twin Fangs hold a blade in each hand, put the gun away and cross-cut %s" % str(seen))
+	await _reset(6.0, &"twin_fangs", 0)
+	_check(not player._offhand_meshes["fangs_offhand"].visible and player.pistol.visible, "joined again, the off-hand blade goes and the gun comes back")
 	# online: every move of every form has a key that finds it again on another machine
 	var unkeyed := []
 	for w in WeaponData.ORDER:
@@ -979,6 +994,7 @@ func _mode_checks() -> void:
 	var first_boss: StringName = nr.boss_id
 	var seen := [first_boss]
 	var carried := true
+	var why := ""
 	for i in BossData.ORDER.size():
 		var b: Node3D = nr.boss
 		nr.player.flasks = 2
@@ -987,13 +1003,15 @@ func _mode_checks() -> void:
 		b._die()
 		if i == BossData.ORDER.size() - 1:
 			break
-		await _seconds(nr.RUSH_BREATHER + 0.5)
+		await _seconds(nr.RUSH_BREATHER + 0.05)  # right as the next one stands, before it can land a blow
 		seen.append(nr.boss_id)
 		carried = carried and nr.player.health == nr.player.max_health and nr.player.flasks == 2
+		if not carried and why == "":
+			why = "after %s: hp %.0f/%.0f, flasks %d" % [nr.boss_id, nr.player.health, nr.player.max_health, nr.player.flasks]
 		nr.boss.ai_enabled = false
 	await _seconds(0.5)
 	_check(first_boss == BossData.ORDER[0] and seen == Array(BossData.ORDER), "the boss rush runs every boss in order %s" % str(seen))
-	_check(carried, "between rush bosses your health comes back, but your flasks don't")
+	_check(carried, "between rush bosses your health comes back, but your flasks don't %s" % why)
 	_check(nr.phase == nr.Phase.OVER and Game.felled.has(&"rush"), "felling the last one wins the rush, and marks it")
 	nr.queue_free()
 	await _frames(3)

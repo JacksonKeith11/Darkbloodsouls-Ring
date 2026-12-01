@@ -266,7 +266,7 @@ func _set_weapon(weapon: StringName, form: StringName) -> void:
 	if weapon == &"":
 		return
 	var f: Dictionary = WeaponData.FORMS[form]
-	weapon_label.text = f.name + ("  ·  two-handed" if f.two_handed else "")
+	weapon_label.text = f.name + ("  ·  two-handed" if f.two_handed else ("  ·  dual" if f.has("offhand") else ""))
 	blood_bar.mark = WeaponData.SKILLS[form].blood
 	blood_bar.queue_redraw()
 	_update_skill()
@@ -285,7 +285,7 @@ func _update_skill() -> void:
 func _update_bullets() -> void:
 	if player.weapon == &"":
 		return
-	if player.form_data().two_handed:
+	if player.gun_away():
 		bullets_label.text = "Gun holstered"
 		bullets_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.62, 0.7))
 	else:

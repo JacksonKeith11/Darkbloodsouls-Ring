@@ -93,7 +93,7 @@ From the title choose **Online co-op**:
   - **Boss Rush** runs all three in order, in the chosen mode. Your health comes back between bosses; your flasks don't.
     Offline only.
   Each card says which modes you've felled it in (saved).
-- **Loadout:** pick a weapon with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a click or A.
+- **Loadout:** pick one of seven weapons with W/S, the arrows, the D-pad or keys 1–7, and confirm with Enter, Space, a click or A.
   Retrying after a death or a win comes straight back here with your last pick and the same boss; Esc or B from
   there goes to the boss select, then the title.
 - **Pause** (Esc / Start, or switching to another window): Resume, Settings, Controls, Restart fight, Quit to title, Quit game.
@@ -156,6 +156,9 @@ Every form has a full moveset, built the way the souls games build theirs:
 | Holy Moonsword | Thrust, slash, thrust, overhead (38–52), long lunges; a backstep thrust that lunges 6 m/s. Heavies 80 and 74 | Sheathed greatsword, armoured throughout: slash, sweep, overhead (62, 66, 84). Heavies 125 and 115. Breaks poise fastest |
 | Threaded Cane | Five fast thrusts and flicks (28–30, finisher 38) for 10 stamina each. Low poise damage | Whip, about 3 m reach: two lashes and a spin (34, 34, 42). Heavies: a spin, then another |
 | Hunter Axe | Two hard chops and an overhead (42, 46, 58). Heavies 86 and 80 | Two-handed poleaxe: sweep, slash, armoured overhead (56, 58, 72). Heavies: two armoured spins (100, 90) |
+| Bellbreaker | A broad longsword: four slashes ending overhead (40–56). Heavies 84 and 78 | The blade slots into a bronze bell: a slow two-handed hammer, armoured throughout (78, 74, 96). Heavies 140 and 128: the most poise damage of any weapon |
+| Reaper's Crook | A hooked sickle: five quick cuts (28–30, finisher 40). The best rally (×1.4) | Unfolds into a scythe with 2.0 m reach: two sweeps, a slash and a spinning finisher (52–64). Heavies 96 and 88 |
+| Twin Fangs | A long curved dagger: five of the fastest swings in the game (22–24, finisher 32), short reach | Splits in two, a blade in each hand (the gun goes away): cross-cuts and a rending finisher (22–40) |
 
 All the numbers are in `scripts/weapon_data.gd`.
 
@@ -199,6 +202,12 @@ the bar marks the current skill's cost.
 | Threaded Cane (whip) | Whip Crack | 45 | A lash with 35% more reach and 45 poise damage |
 | Hunter Axe | Hunter's Rally | 50 | A war cry: +30% damage and poise damage, +50% rally, for 15 s |
 | Hunter Axe (poleaxe) | Whirlwind | 55 | A spin that hits three times (45 each) |
+| Bellbreaker | Tolling Edge | 45 | Rings the blade: +20% damage and +60% poise damage for 12 s |
+| Bellbreaker (hammer) | Great Toll | 60 | An armoured smash (90) that sends a shockwave rolling 9 m (80, 60 poise) |
+| Reaper's Crook | Bloodletting | 35 | Three rapid hooks (22 each) |
+| Reaper's Crook (scythe) | Harvest | 55 | A spin that reaps four times (40 each) |
+| Twin Fangs | Viper Flurry | 35 | Five lightning stabs (16 each) |
+| Twin Fangs (split) | Twin Tempest | 40 | Four cross-cuts with both blades (20 each) |
 
 **Targeting:**
 - **Soft-lock:** when you're not locked on, attacks turn toward an enemy within 6 m and about 60° of where
@@ -360,7 +369,7 @@ scenes/golem.tscn       the golem model and its body collider
 scenes/hunter.tscn      the Fallen Hunter: the knight on the enemy layers, hitting the player's hurtbox
 scenes/executioner.tscn the Hollow Executioner's model and body collider
 scripts/player.gd       movement, roll/backstep/sprint, stamina, weapons and transforms, rally, flask, critical, lock-on, hit reactions
-scripts/weapon_data.gd  the four trick weapons: both forms' movesets, reach, hitboxes, rally
+scripts/weapon_data.gd  the seven trick weapons: both forms' movesets, reach, hitboxes, rally, skills
 scripts/golem.gd        AI, attacks, poise and stagger, bone-attached hit/hurtboxes, death
 scripts/hunter.gd       the Fallen Hunter: player.gd driven by an AI, with a boss's flinches, poise, kneel and frenzy
 scripts/executioner.gd  the Hollow Executioner: golem.gd with its own moves, the feint, the chain spin and the mark
@@ -387,7 +396,7 @@ scripts/model_util.gd   switches on the vertex colours the Blender models use
 scripts/ui_style.gd     the look the HUD and menus share (the serif title font)
 scripts/debug_shapes.gd the see-through hit/hurtbox meshes shown with F1
 assets/knight/          knight.glb and the Blender script that builds, rigs and animates it
-assets/weapons/         weapons.glb (all eight forms) and its Blender script
+assets/weapons/         weapons.glb (all fourteen forms, the off-hand dagger and the pistol) and its Blender script
 assets/golem/           golem.glb and its Blender script (plus render.py for previews)
 assets/executioner/     executioner.glb and its Blender script
 assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, spires, rubble) and its Blender script
@@ -409,13 +418,15 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 198 checks (add `-- hunter`, `-- executioner` or `-- modes` to run only those, in about a minute):
+The test runs 212 checks (add `-- hunter`, `-- executioner` or `-- modes` to run only those, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Movesets:** the cleaver's chain running to its finisher, the heavy follow-up, a light after a heavy carrying on
   from the chain's second swing, the roll, backstep and sprint attacks, hyper armour (a greatsword swing through a
   flinch but not a knockdown; none on a cleaver light), every move replicating by key, and every swing of every
   moveset landing from 2 m.
+- **Dual wielding:** the split Twin Fangs show the off-hand blade, put the gun away and cross-cut; joined again,
+  the gun comes back.
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
   transform attacks, the whip out-reaching the cane, heavy and charged heavy damage.
 - **Rally:** gaining it, winning it back, draining, being replaced.

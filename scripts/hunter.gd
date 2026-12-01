@@ -414,7 +414,7 @@ func _decide() -> void:
 	elif dist <= 7.0:
 		if r < 0.1 and can_shoot():
 			request(&"shoot")
-		elif r < 0.17 and not form_data().two_handed and dist > 4.0:
+		elif r < 0.17 and not gun_away() and dist > 4.0:
 			request(&"transform")
 		elif r < 0.24 and dist > 3.5 and stamina > 40.0:
 			_dodge_dir = _to_target().normalized()  # locked on, straight at you is a roll

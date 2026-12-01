@@ -8,7 +8,7 @@ the movesets and the skills table.
 ## How it works
 
 - **Weapons and forms.**
-  - `WeaponData.WEAPONS` lists the four weapons, each with two forms. `ORDER` is the loadout order.
+  - `WeaponData.WEAPONS` lists the seven weapons, each with two forms. `ORDER` is the loadout order.
   - `FORMS` holds each form's mesh name, `two_handed`, hitbox `[centre, length, width]` (metres along
     the grip bone), rally multiplier, light combo, chargeable heavy and transform attack.
 - **Movesets** (souls-style; see the comment at the top of `weapon_data.gd`). Each form has:
@@ -62,6 +62,11 @@ the movesets and the skills table.
   - `reach` and `no_hit`.
 - **Blood** fills by `blood_per_damage` for every point of damage dealt, plus `blood_per_critical`. A
   skill pays its cost up front.
+- **Dual wielding** (the split Twin Fangs): a form with `offhand` names a second mesh (`fangs_offhand`), hung
+  on the knight's `sword.L` bone (the mirrored grip, a child of `hand.L`) and shown only for that form. The
+  form uses the one-handed stance and animations (`Twin_Cross`, `Twin_Rend` swing both arms), and
+  `gun_away()` (two-handed or dual) hides the pistol and refuses shots. The hitbox stays on the right
+  blade; the off-hand one is for show.
 - **The gun** (SHOOT state) is a hitscan ray from the muzzle (`_gun_attach`, on `hand.L`) toward the
   lock or soft-lock target.
   - The `_bullet` Hitbox never overlaps anything. It carries the shot's damage into
@@ -97,6 +102,11 @@ reach stays what the hitbox says.
 4. Add a check to `tests/combat_test.gd`. The skill-cost loop already covers every form in `ORDER`.
 
 ## Gotchas
+
+- **Short weapons and the 2 m check:** the every-move check swings at the golem from 2 m. The Twin Fangs'
+  dagger first missed with its slashes: a short blade needs a long lunge (3.3 m/s on its slashes) and a
+  hitbox reaching about 0.68 m from the grip, like the cleaver's. Its vertical slash still fell short, so
+  the dagger chains use thrusts there instead.
 
 - **Combo timings in tests:** a combo or transform press made mid-swing now starts at the combo point,
   not two frames later. A check that presses during a swing must wait for

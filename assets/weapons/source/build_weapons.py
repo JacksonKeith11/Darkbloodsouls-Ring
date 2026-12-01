@@ -22,7 +22,10 @@ RUST = (0.45, 0.3, 0.22)
 BLOOD = (0.42, 0.05, 0.05)
 MOON = (0.62, 0.78, 0.95)
 
-FORMS = ["cleaver", "cleaver_ext", "sword", "greatsword", "cane", "whip", "axe", "poleaxe", "pistol"]
+FORMS = ["cleaver", "cleaver_ext", "sword", "greatsword", "cane", "whip", "axe", "poleaxe", "pistol",
+         "bell_sword", "bell_hammer", "sickle", "scythe", "fang", "fangs", "fangs_offhand"]
+BRONZE = (0.62, 0.44, 0.2)
+BRONZE_D = (0.36, 0.24, 0.1)
 
 
 def _material():
@@ -61,12 +64,15 @@ class Builder:
             for loop in f.loops:
                 loop[self.col] = (color[0] * shade, color[1] * shade, color[2] * shade, 1.0)
 
-    def box(self, center, size, color, taper_top=1.0):
+    def box(self, center, size, color, taper_top=1.0, rot_x=0.0):
+        """A box; rot_x tilts it in the blade's plane (about X, degrees), for curved blades."""
         t = bmesh.new()
         bmesh.ops.create_cube(t, size=1.0)
         for v in t.verts:
             k = taper_top if v.co.z > 0 else 1.0
             v.co = Vector((v.co.x * size[0] * k, v.co.y * size[1] * k, v.co.z * size[2]))
+        if rot_x:
+            bmesh.ops.rotate(t, verts=t.verts[:], cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(rot_x), 3, "X"))
         bmesh.ops.translate(t, verts=t.verts[:], vec=Vector(center))
         self._add(t, color)
 
@@ -89,6 +95,27 @@ class Builder:
         bmesh.ops.rotate(t, verts=t.verts[:], cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90), 3, "Y"))
         bmesh.ops.translate(t, verts=t.verts[:], vec=Vector(center))
         self._add(t, color)
+
+    def bell(self, center, r0, r1, length, color, sides=12):
+        """A bell (a cone open toward +Y, across the haft): the Bellbreaker's hammer head."""
+        t = bmesh.new()
+        bmesh.ops.create_cone(t, cap_ends=True, segments=sides, radius1=r0, radius2=r1, depth=length)
+        bmesh.ops.rotate(t, verts=t.verts[:], cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(-90), 3, "X"))
+        bmesh.ops.translate(t, verts=t.verts[:], vec=Vector(center))
+        self._add(t, color)
+
+    def curve(self, points, width, thick, color, tip=0.3):
+        """A curved blade through (y, z) points in the blade's plane, as overlapping segments that
+        narrow toward the last point."""
+        n = len(points) - 1
+        for k in range(n):
+            (y0, z0), (y1, z1) = points[k], points[k + 1]
+            dy, dz = y1 - y0, z1 - z0
+            length = math.hypot(dy, dz) + 0.03
+            ang = math.degrees(math.atan2(-dy, dz))
+            w = width * (1.0 - (1.0 - tip) * k / n)
+            self.box((0, (y0 + y1) / 2, (z0 + z1) / 2), (thick, w, length), color,
+                     taper_top=tip if k == n - 1 else 1.0, rot_x=ang)
 
     def wraps(self, z0, z1, r, color, n=4):
         """Grip wrapping: raised rings up a handle."""
@@ -229,6 +256,60 @@ def build(name, collection):
         for z in (1.22, 1.3, 1.38):
             b.pin((0, 0.08, z), 0.011, 0.03, SILVER)
         b.box((0, 0, 0.0), (0.03, 0.03, 0.08), DARK)
+    elif name == "bell_sword":
+        # Bellbreaker: a broad longsword with a bronze collar where it seats in the bell
+        b.rod(-0.15, 0.08, 0.02, LEATHER, sides=6)
+        b.wraps(-0.13, 0.06, 0.02, BRONZE_D, n=3)
+        b.ball((0, 0, -0.17), 0.03, BRONZE)
+        b.box((0, 0, 0.09), (0.04, 0.22, 0.04), BRONZE)
+        b.box((0, 0, 0.15), (0.03, 0.09, 0.08), BRONZE, taper_top=0.7)
+        b.blade(0.12, 1.0, 0.085, 0.016, STEEL)
+        b.box((0, 0, 0.5), (0.018, 0.016, 0.7), DARK)
+    elif name == "bell_hammer":
+        # the blade slotted into a great bronze bell: a two-handed hammer
+        b.rod(-0.15, 1.2, 0.024, LEATHER, sides=6)
+        b.wraps(-0.13, 0.08, 0.024, BRONZE_D, n=3)
+        b.wraps(0.4, 0.6, 0.024, BRONZE_D, n=3)
+        b.ball((0, 0, -0.17), 0.03, BRONZE)
+        b.box((0, 0, 0.09), (0.04, 0.22, 0.04), BRONZE)
+        b.rod(0.12, 1.12, 0.03, STEEL, sides=6)                         # the sword's blade, now the haft
+        b.bell((0, 0.05, 1.3), 0.11, 0.2, 0.42, BRONZE)                  # the bell, mouth to one side
+        b.bell((0, 0.27, 1.3), 0.21, 0.21, 0.03, BRONZE_D)               # its lip
+        b.box((0, -0.2, 1.3), (0.09, 0.08, 0.09), BRONZE_D)              # the striking cap
+        b.box((0, 0, 1.47), (0.05, 0.05, 0.08), BRONZE, taper_top=0.4)
+        for z in (1.18, 1.42):
+            b.pin((0, 0.05, z), 0.012, 0.3, BRONZE_D)
+    elif name == "sickle":
+        # Reaper's Crook, folded: a hooked sickle
+        b.rod(-0.12, 0.2, 0.019, WOOD, sides=6)
+        b.wraps(-0.1, 0.06, 0.019, LEATHER, n=3)
+        b.ball((0, 0, -0.14), 0.024, DARK)
+        b.box((0, 0, 0.22), (0.03, 0.05, 0.05), DARK)
+        hook = [(0.0, 0.23), (0.0, 0.36), (-0.04, 0.47), (-0.11, 0.55), (-0.2, 0.57), (-0.27, 0.53)]
+        b.curve(hook, 0.055, 0.014, STEEL)
+        b.curve([(y + 0.022, z) for y, z in hook[1:]], 0.012, 0.016, SILVER, tip=1.0)  # the inner edge
+    elif name == "scythe":
+        # unfolded: a long haft with the blade swept out at its head
+        b.rod(-0.6, 1.5, 0.021, WOOD, sides=6)
+        b.wraps(-0.5, -0.25, 0.021, LEATHER, n=3)
+        b.wraps(0.0, 0.2, 0.021, LEATHER, n=3)
+        b.rod(0.6, 0.64, 0.026, DARK, sides=6)
+        b.box((0, 0, 1.5), (0.04, 0.06, 0.06), DARK)
+        sweep = [(0.0, 1.5), (-0.14, 1.56), (-0.29, 1.58), (-0.44, 1.56), (-0.58, 1.5), (-0.7, 1.41)]
+        b.curve(sweep, 0.085, 0.014, STEEL)                              # the long curved blade
+        b.curve([(y, z - 0.035) for y, z in sweep], 0.014, 0.016, SILVER, tip=1.0)  # its edge
+        b.box((0, 0, 1.56), (0.03, 0.03, 0.08), DARK, taper_top=0.3)
+    elif name in ("fang", "fangs", "fangs_offhand"):
+        # Twin Fangs: a curved dagger (split, one in each hand)
+        b.rod(-0.1, 0.06, 0.017, LEATHER, sides=6)
+        b.wraps(-0.08, 0.04, 0.017, DARK, n=3)
+        b.ball((0, 0, -0.12), 0.022, SILVER)
+        b.box((0, 0, 0.07), (0.03, 0.12, 0.025), SILVER)
+        b.box((0, 0.008, 0.24), (0.012, 0.05, 0.32), STEEL, taper_top=0.75)
+        b.box((0, 0.02, 0.46), (0.011, 0.037, 0.16), STEEL, taper_top=0.2, rot_x=8)
+        b.box((0, -0.018, 0.26), (0.013, 0.012, 0.34), SILVER)
+        if name == "fang":
+            b.box((0, 0.0, 0.0), (0.024, 0.024, 0.02), BLOOD)            # the seam where it splits
     else:
         raise ValueError(name)
     return b.finish(name, collection)
