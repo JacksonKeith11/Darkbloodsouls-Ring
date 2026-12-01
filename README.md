@@ -98,7 +98,7 @@ From the title choose **Online co-op**:
   there goes to the boss select, then the title.
 - **Pause** (Esc / Start, or switching to another window): Resume, Settings, Controls, Restart fight, Quit to title, Quit game.
   It also works on the death and victory screens.
-- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master and effects volume (shown as percentages)
+- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master, effects and music volume (shown as percentages)
   and fullscreen. They're saved to `user://settings.cfg`.
 - **In the fight:** a press that can't happen flashes the readout that says why: the blood bar for a skill you
   can't afford, the bullets line for an empty or holstered gun, the flask line when it's empty.
@@ -127,7 +127,18 @@ Esc or B goes back a screen. The menus work with the mouse, keyboard or a gamepa
   - A hit nudges the golem away from the blow and blinks it warm.
 - **The whip** is a simulated chain of blades that trails behind and curls through each lash. Its hitbox
   stays a straight line along its full reach, so the curl is only visual.
-- **Locked-on movement:** the knight strafes sideways and walks backwards, in one- and two-handed versions.
+- **Locked-on movement:** the knight strafes in eight directions (forward, the diagonals, sideways, backwards),
+  crossfading between them, in one- and two-handed versions.
+- **Blending:** each swing blends out of whatever came before (the last swing's recovery, a dodge, a run), and a
+  swing that repeats the same motion crossfades into its twin, so combos flow instead of snapping.
+
+## Music
+
+Synthesised by `tools/make_music.py`, like the sounds: a slow minor theme for the menus, and a theme for each boss
+that starts when it wakes. Each boss theme has a second layer that fades in with its phase two: the Colossus's
+brass and great drums gain driving toms, a choir and string tremolo; the Hunter's racing strings gain a high
+countermelody, snares and timpani; the Executioner's organ and tolling bell gain a choir, a faster bell and timpani
+rolls. The music has its own volume in the settings.
 
 ## Trick weapons
 
@@ -402,6 +413,9 @@ assets/executioner/     executioner.glb and its Blender script
 assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, spires, rubble) and its Blender script
 assets/sfx/             the generated sound effects
 tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
+tools/make_music.py     synthesises assets/music: the title theme and each boss's two stems
+scripts/music.gd        plays the music: crossfades, the phase-two layer (autoload "Music")
+assets/music/           the generated music
 tools/net-test.sh       runs the online checks: a real host and clients on this machine (direct, or through a relay)
 tools/build-release.sh  builds the Windows release zip (test, export, check, zip); tools/fetch-templates.py gets the export templates
 .github/workflows/      release.yml: builds and publishes a GitHub release (Actions → Release → Run workflow)
@@ -418,7 +432,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 212 checks (add `-- hunter`, `-- executioner` or `-- modes` to run only those, in about a minute):
+The test runs 216 checks (add `-- hunter`, `-- executioner` or `-- modes` to run only those, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Movesets:** the cleaver's chain running to its finisher, the heavy follow-up, a light after a heavy carrying on
@@ -443,7 +457,9 @@ The test runs 212 checks (add `-- hunter`, `-- executioner` or `-- modes` to run
   phase-two roar, and a 60-second free fight to check it keeps mixing its moves and never gets stuck.
 - **Feedback:** the golem's and the Hunter's parry tells, the boss's title card, the run-of-hits count and its fade,
   the low-health vignette, and felled bosses being marked.
-- **Polish:** every sound loads, the weapon trail, the whip's curl, strafing and walking backwards, the cape
+- **Polish:** every sound loads, the weapon trail, the whip's curl, strafing (eight directions) and walking backwards,
+  a repeated swing crossfading through its twin clip, the music (seven looping stems, the theme on waking, its layer
+  in phase two, the fade at the end), the cape
   swinging, and both heads turning to their target.
 - **Fallen Hunter:**
   - It replaces the golem when chosen, and the boss bar names it.
@@ -503,5 +519,5 @@ If you change an animation's timing, update its marks in `WeaponData.ANIM_MARKS`
 
 ## Not done yet
 
-- No music, no key rebinding, and no checkpoint or fog gate.
+- No key rebinding, and no checkpoint or fog gate.
 - Strafing has no diagonal blend: it picks the closest of forward, back, left and right.

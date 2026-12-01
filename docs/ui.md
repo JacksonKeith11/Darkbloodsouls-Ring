@@ -57,6 +57,8 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
   in `_build_controls()` with any change in `scripts/inputs.gd`.
 - **Settings:**
   - Sliders and check buttons write straight to `Game.set_setting()`, which applies and saves at once.
+  - Volumes: master (bus 0), effects (`SFX`) and music (`Music`, created by the `Music` autoload, which loads
+    before `Game` so the bus exists when the settings apply).
   - Volumes show as percentages and the rest as multipliers. Check buttons say On or Off, because the
     styled box hides Godot's switch graphic.
 

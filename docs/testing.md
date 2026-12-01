@@ -2,7 +2,7 @@
 
 | File | Runs | What it does |
 |---|---|---|
-| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 212 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
+| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 216 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
 | `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |

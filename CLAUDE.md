@@ -9,7 +9,7 @@ design numbers and the layout; this file covers how to work on it.
 
 - Work so far has been committed and pushed straight to `main`. There's no CI; releases are built by `.github/workflows/release.yml` (see `docs/release.md`).
 - Run the combat test before every push. It must end `RESULT: 0 failure(s)`:
-  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 7 minutes, 212 checks; `-- hunter`, `-- executioner`
+  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 7 minutes, 216 checks; `-- hunter`, `-- executioner`
   or `-- modes` runs only those).
 - Changing anything online (`net.gd`, `knight_net.gd`, `boss_net.gd`, the online parts of the player,
   bosses or main), or adding a move or a boss: also run `tools/net-test.sh` (a real host and clients,
@@ -39,7 +39,7 @@ front. Read the matching one before changing something in that area:
 | `camera_rig.gd`, `inputs.gd`, bindings | `docs/camera-input.md` |
 | `arena.gd`, `shaders/floor.gdshader`, `build_arena.py`, lighting and the environment in `main.tscn` | `docs/arena.md` |
 | Any Blender script (`assets/*/source/`), poses, animations, `model_util.gd` | `docs/assets.md` |
-| `sfx.gd`, `tools/make_sounds.py`, `fx.gd` | `docs/audio-fx.md` |
+| `sfx.gd`, `tools/make_sounds.py`, `fx.gd`, `music.gd`, `tools/make_music.py` | `docs/audio-fx.md` |
 | `tests/`, screenshots | `docs/testing.md` |
 | `export_presets.cfg`, builds, GitHub releases | `docs/release.md` |
 
@@ -88,6 +88,7 @@ blender -b -P assets/golem/source/build_golem.py -- /tmp/golem && cp /tmp/golem/
 blender -b -P assets/executioner/source/build_executioner.py -- /tmp/executioner && cp /tmp/executioner/executioner.glb assets/executioner/
 blender -b -P assets/arena/source/build_arena.py -- /tmp/arena && cp /tmp/arena/arena.glb assets/arena/
 python3 tools/make_sounds.py
+python3 tools/make_music.py
 godot --headless --import
 ```
 

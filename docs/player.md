@@ -50,6 +50,14 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
 - **Marked for execution:** `set_marked(on, mult)` sets `marked` and `damage_taken_mult` (which
   `take_hit()` applies), shows a red ring over the head, and emits `marked_changed`, which the HUD
   shows. The Executioner calls it (see [executioner.md](executioner.md)).
+- **Blending:** `_play(name, backwards, blend)` crossfades. Locomotion uses `LOCOMOTION_BLEND` (0.18 s);
+  an attack blends in over half its windup (0.06–0.14 s), so a combo's swings flow without losing the
+  anticipation. Repeating the clip already playing (lash after lash) would snap back to frame 0, because
+  an AnimationPlayer can't crossfade a clip into itself, so `_add_twin_clips()` copies every attack clip
+  as `<name>_b` and `_play` alternates between the two. `_anim_name` keeps the plain name.
+- **Strafing:** locked on, `_strafe_direction()` picks one of eight clips by the movement's angle: Run,
+  StrafeFR, StrafeR, StrafeBR, Back (Run reversed), StrafeBL, StrafeL, StrafeFL (and `TwoH_` versions).
+  The diagonals are built in `build_knight.py` by blending the run's and the strafe's leg poses.
 - **Animation sync.** `_play(name)` starts an animation (once). `_sync(name, state_marks, anim_marks)` sets
   the playback rate piecewise so each phase of the move lines up with the animation's keyframes, and
   seeks if it drifts by more than 0.05 s. Change a timing and the animation stretches to match.

@@ -11,16 +11,19 @@ const BOSSES := {
 		"name": "The Mossbound Colossus",
 		"blurb": "A walking ruin with a molten core. Slow, huge, and it hits like a landslide. Learn its windups, punish its recoveries, shoot its sweeps.",
 		"scene": "res://scenes/golem.tscn",
+		"music": &"golem",
 	},
 	&"hunter": {
 		"name": "The Fallen Hunter",
 		"blurb": "A knight who walked this road before you, with your own tools: a trick weapon, a gun and a flask. Quick, cunning, and it dodges back.",
 		"scene": "res://scenes/hunter.tscn",
+		"music": &"hunter",
 	},
 	&"executioner": {
 		"name": "The Hollow Executioner",
 		"blurb": "A headsman in an iron cage, dragging a crescent axe. Patient and cruel: it feints, it waits you out, and in co-op it marks one of you for the block.",
 		"scene": "res://scenes/executioner.tscn",
+		"music": &"executioner",
 	},
 }
 

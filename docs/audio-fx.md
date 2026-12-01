@@ -20,6 +20,25 @@
   [golem.md](golem.md)). The Executioner's are `exec_growl` (a low metallic snarl), `chain_rattle` (its
   windups) and `metal_clank_1`–`3` (hits on its armour).
 
+## Music
+
+- **Synthesised too:** `tools/make_music.py` writes `assets/music/*.wav`: 32 s loops at 22.05 kHz, built
+  from additive instruments (pads, a formant choir, brass, bowed strings, organ, bells, drums, timpani,
+  snare) placed on a loop buffer that wraps notes round the end, so the loop has no seam. Seeded: the same
+  every run. About 40 s to generate. Godot imports them QOA-compressed (about 290 KB each).
+- **Tracks:** `title`, and per boss a base stem plus a phase-two stem (`golem` / `golem_p2`, `hunter`,
+  `executioner`). `BossData` names each boss's track (`music`).
+- **Playing** (autoload `Music`, `scripts/music.gd`, on the `Music` bus with its own volume setting):
+  `play(track)` crossfades (and does nothing if that track is already playing), `set_intensity(on)` fades
+  the phase-two stem in or out (both stems start together, so they stay in step), `stop()`. Looping is set
+  on the streams at load (`LOOP_FORWARD` over the whole length).
+- **When:** the title theme on the title, boss select and loadout; silence in the arena until the boss
+  wakes; its theme from `awakened` (with the layer already in if it wakes in phase two, as in Nightmare);
+  the layer on `phase_changed(2)`; a fade when the fight ends. Hooked up in `main.gd` (`_bind_music()`),
+  including each boss of a rush.
+- **You can't hear it here:** check a change with `ffmpeg -i x.wav -lavfi showspectrumpic=s=900x260:fscale=log x.png`
+  (look for the four chord blocks and the rhythm), and the levels and loop seam with a few lines of Python.
+
 ## Effects
 
 - **`Fx.burst(parent, at, kind, toward)`:** stone chips (`stone`), metal sparks (`sparks`, on the

@@ -60,6 +60,7 @@ func _ready() -> void:
 	_apply_mode()
 	_bind_party()
 	hud.bind_boss(boss)
+	_bind_music(boss)
 	hud.bind_party(players)
 	hud.retry_ready.connect(func() -> void: _can_retry = true)
 	boss.died.connect(_on_boss_died)
@@ -98,6 +99,7 @@ func _ready() -> void:
 		_to_loadout()
 	else:
 		phase = Phase.TITLE
+		Music.play(&"title")
 		hud.visible = false
 		camera_rig.cinematic = true
 		menus.show_title()
@@ -130,6 +132,18 @@ func _spawn_boss() -> Node3D:
 		b.model.rotation.y = PI  # knights turn their model, not their body (player.gd)
 		b.reset_physics_interpolation()
 	return b
+
+
+## The boss's theme starts when it wakes, and its phase-two layer comes in with phase two.
+func _bind_music(b: Node3D) -> void:
+	var track: StringName = BossData.BOSSES.get(boss_id, {}).get("music", &"")
+	b.awakened.connect(func() -> void:
+		if phase == Phase.FIGHT:
+			Music.play(track)
+			Music.set_intensity(b.phase == 2))
+	b.phase_changed.connect(func(n: int) -> void:
+		if phase == Phase.FIGHT and Music.current == track:
+			Music.set_intensity(n == 2))
 
 
 ## The fight mode (Game.mode, shared online): Nightmare toughens the boss, Unhealing takes the flasks.
@@ -188,6 +202,7 @@ func _next_rush_boss() -> void:
 		_apply_mode()
 		_bind_party()
 		hud.bind_boss(boss)
+		_bind_music(boss)
 		boss.died.connect(_on_boss_died)
 		boss.ai_enabled = true)
 
@@ -229,6 +244,7 @@ func _end_fight(victory: bool) -> void:
 	if phase == Phase.OVER:
 		return
 	phase = Phase.OVER
+	Music.stop()
 	if victory:
 		Game.mark_felled(BossData.felled_key(&"rush" if Game.rush else boss_id, Game.mode))
 	hud.show_outcome(victory)
@@ -257,6 +273,7 @@ func _on_boss_chosen(index: int) -> void:
 
 func _to_loadout() -> void:
 	phase = Phase.LOADOUT
+	Music.play(&"title")
 	hud.visible = false
 	menus.show_loadout(Game.weapon_index)
 
@@ -278,6 +295,8 @@ func _on_loadout_chosen(index: int) -> void:
 
 func _begin_fight() -> void:
 	phase = Phase.FIGHT
+	if Music.current == &"title":
+		Music.stop()  # quiet in the arena until the boss wakes
 	hud.visible = true
 	camera_rig.cinematic = false
 	boss.ai_enabled = not boss.net_puppet  # a replica follows the host's boss

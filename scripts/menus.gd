@@ -430,6 +430,7 @@ func _build_settings() -> void:
 	_slider(grid, "Camera shake", "camera_shake", 0.0, 1.5, 0.05)
 	_slider(grid, "Master volume", "master_volume", 0.0, 1.0, 0.02)
 	_slider(grid, "Effects volume", "sfx_volume", 0.0, 1.0, 0.02)
+	_slider(grid, "Music volume", "music_volume", 0.0, 1.0, 0.02)
 	_check(grid, "Fullscreen", "fullscreen")
 	_button(col, "Back", back, 560)
 

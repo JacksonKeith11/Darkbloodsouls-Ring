@@ -14,6 +14,7 @@ const DEFAULTS := {
 	"invert_y": false,
 	"master_volume": 0.8,       # 0..1
 	"sfx_volume": 1.0,          # 0..1
+	"music_volume": 0.6,        # 0..1
 	"fullscreen": false,
 	"camera_shake": 1.0,        # multiplier
 }
@@ -97,6 +98,9 @@ func apply_settings() -> void:
 	var sfx := AudioServer.get_bus_index(&"SFX")
 	if sfx != -1:
 		AudioServer.set_bus_volume_db(sfx, linear_to_db(maxf(settings.sfx_volume, 0.0001)))
+	var music := AudioServer.get_bus_index(&"Music")
+	if music != -1:
+		AudioServer.set_bus_volume_db(music, linear_to_db(maxf(settings.music_volume, 0.0001)))
 	if DisplayServer.get_name() != "headless":
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:

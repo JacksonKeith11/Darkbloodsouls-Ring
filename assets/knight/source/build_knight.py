@@ -890,6 +890,34 @@ strafe("StrafeR", BASE, True)
 strafe("TwoH_StrafeL", TWO, False)
 strafe("TwoH_StrafeR", TWO, True)
 
+# diagonals (locked on, moving at 45 degrees): each key is the run's legs blended half and half with
+# the strafe's, so the game can pick from eight directions instead of four
+def legs_of(p):
+    return {k: v for k, v in p.items() if k.startswith(("hips", "thigh", "shin", "foot"))}
+
+def blend(a, b, t=0.5):
+    out = {}
+    for k in set(a) | set(b):
+        sa, sb = a.get(k, {}), b.get(k, {})
+        out[k] = {key: tuple(x * (1 - t) + y * t for x, y in zip(sa.get(key, (0, 0, 0)), sb.get(key, (0, 0, 0))))
+                  for key in ("rot", "loc")}
+    return out
+
+RUN_KEYS = [rc, rp, flip_legs(rc), flip_legs(rp)]
+RUN_BACK = [rc, flip_legs(rp), flip_legs(rc), rp]  # the run cycle played backwards
+
+def diagonal(name, stance, right, back):
+    side = [flip(l) if right else l for l in STRAFE_LEGS]
+    legs = [blend(legs_of(r), l) for r, l in zip(RUN_BACK if back else RUN_KEYS, side)]
+    poses = [merge(upper_body(stance), l) for l in legs + [legs[0]]]
+    make_action(name, list(zip([0, 5, 10, 15, 20], poses)))
+
+for prefix, stance in (("", BASE), ("TwoH_", TWO)):
+    diagonal(prefix + "StrafeFL", stance, False, False)
+    diagonal(prefix + "StrafeFR", stance, True, False)
+    diagonal(prefix + "StrafeBL", stance, False, True)
+    diagonal(prefix + "StrafeBR", stance, True, True)
+
 # ================================================================ quickstep (Bloodborne's locked-on dodge)
 # A low, fast dash: push off, glide with the feet tucked, land wide, recover. 14 frames
 # (the game plays it in 0.36 s). Left, right (mirrored) and back; forward is still a roll.

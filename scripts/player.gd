@@ -40,6 +40,11 @@ enum State { MOVE, ROLL, BACKSTEP, QUICKSTEP, ATTACK, SHOOT, TRANSFORM, DRINK, C
 
 const DEG := PI / 180.0
 const BLEND := 0.08
+## Crossfade between idle, run and the eight strafe directions.
+const LOCOMOTION_BLEND := 0.18
+## Each attack clip has a twin under this suffix: a swing that repeats the clip already playing
+## (a lash after a lash) plays the twin, so the two crossfade instead of snapping back to frame 0.
+const TWIN := "_b"
 
 @export var camera_rig: CameraRig
 ## Off while the loadout screen is up.
@@ -295,10 +300,23 @@ func _ready() -> void:
 	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 	for loop_name in [&"Idle", &"Run", &"TwoH_Idle", &"TwoH_Run", &"StrafeL", &"StrafeR", &"TwoH_StrafeL", &"TwoH_StrafeR"]:
 		anim.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
+	_add_twin_clips()
 	_build_weapon_slot()
 	_build_secondary_motion()
 	equip(WeaponData.ORDER[clampi(Game.weapon_index, 0, WeaponData.ORDER.size() - 1)])
 	_play(&"Idle")
+
+
+## A copy of every attack clip (see TWIN), so repeated swings can blend into each other.
+func _add_twin_clips() -> void:
+	var lib := anim.get_animation_library(&"")
+	if lib == null:
+		push_warning("Player: no default animation library; repeated swings won't crossfade")
+		return
+	for clip in WeaponData.ANIM_MARKS:
+		var twin := StringName(String(clip) + TWIN)
+		if anim.has_animation(clip) and not lib.has_animation(twin):
+			lib.add_animation(twin, anim.get_animation(clip).duplicate())
 
 
 ## The weapon hangs on the knight's "sword" bone (its grip): every form's model sits
@@ -900,20 +918,27 @@ func _locomotion(hv: Vector3, sprint: bool) -> void:
 	var prefix := _anim_prefix()
 	var speed := hv.length()
 	if speed <= 0.4:
-		_play(StringName(prefix + "Idle"))
+		_play(StringName(prefix + "Idle"), false, LOCOMOTION_BLEND)
 		_last_step_half = -1
 		return
 	var local := model.global_basis.inverse() * hv
 	var fwd := -local.z
 	var side := local.x
-	if lock_target and not sprint and absf(side) > absf(fwd) * 1.1:
-		_play(StringName(prefix + ("StrafeR" if side > 0.0 else "StrafeL")))
-		anim.speed_scale = clampf(speed / 1.6, 0.6, 2.4)
-	elif lock_target and not sprint and fwd < 0.0:
-		_play(StringName(prefix + "Run"), true)
-		anim.speed_scale = clampf(speed / run_speed, 0.5, 1.6)
+	if lock_target and not sprint:
+		# locked on: eight directions, crossfading between them
+		var dir := _strafe_direction(fwd, side)
+		if dir == "Run":
+			_play(StringName(prefix + "Run"), false, LOCOMOTION_BLEND)
+			anim.speed_scale = clampf(speed / run_speed, 0.5, 1.6)
+		elif dir == "Back":
+			_play(StringName(prefix + "Run"), true, LOCOMOTION_BLEND)
+			anim.speed_scale = clampf(speed / run_speed, 0.5, 1.6)
+		else:
+			_play(StringName(prefix + dir), false, LOCOMOTION_BLEND)
+			var cover := 1.6 if dir.length() == 7 else 2.6  # a side-step covers less ground per cycle than a diagonal
+			anim.speed_scale = clampf(speed / cover, 0.6, 2.4)
 	else:
-		_play(StringName(prefix + "Run"))
+		_play(StringName(prefix + "Run"), false, LOCOMOTION_BLEND)
 		anim.speed_scale = clampf(speed / run_speed, 0.5, 1.6)
 	var length := anim.current_animation_length
 	if length > 0.0:
@@ -921,6 +946,14 @@ func _locomotion(hv: Vector3, sprint: bool) -> void:
 		if _last_step_half != -1 and half != _last_step_half:
 			Sfx.play(&"footstep", self, -4.0 if sprint else -9.0, 0.1)
 		_last_step_half = half
+
+
+## Which of eight locomotion clips fits moving `fwd` metres forward and `side` to the right (in the
+## knight's frame): Run, StrafeFR, StrafeR, StrafeBR, Back (the run reversed), StrafeBL, StrafeL, StrafeFL.
+static func _strafe_direction(fwd: float, side: float) -> String:
+	var a := rad_to_deg(atan2(side, fwd))  # 0 ahead, +90 right, +-180 behind
+	var names := ["Run", "StrafeFR", "StrafeR", "StrafeBR", "Back", "StrafeBL", "StrafeL", "StrafeFL"]
+	return names[posmod(roundi(a / 45.0), 8)]
 
 
 ## Bloodborne's dodge: locked on, quickstep (unless heading straight at the target, which
@@ -1040,7 +1073,9 @@ func _start_attack(m: Dictionary) -> void:
 	_aim_at_target(soft_lock_range, soft_lock_cone_deg)
 	_anim_name = &""  # restart even if the last swing used the same animation
 	_enter(State.ATTACK)
-	_play(m.anim)
+	# blend out of whatever came before (the last swing's recovery, a dodge, a run): long enough to
+	# smooth the join, short enough to leave the windup's anticipation readable
+	_play(m.anim, false, clampf(float(m.windup) * 0.5, 0.06, 0.14))
 	action_started.emit(&"attack", {"move": _move_key(m), "form": form_index, "yaw": model.rotation.y, "pos": global_position})
 
 
@@ -1442,16 +1477,23 @@ func _state_dead(delta: float) -> void:
 
 # ------------------------------------------------------------------ animation
 
-func _play(anim_name: StringName, backwards := false) -> void:
+func _play(anim_name: StringName, backwards := false, blend := BLEND) -> void:
 	var key := StringName(String(anim_name) + ("<" if backwards else ""))
 	if _anim_name == key:
 		return
 	_anim_name = key
 	anim.speed_scale = 1.0
+	var clip := anim_name
+	var current := String(anim.current_animation)
+	if not backwards and current.trim_suffix(TWIN) == String(anim_name):
+		# the same clip again (a repeated swing): play its twin so the two crossfade
+		var twin := StringName(String(anim_name) + TWIN)
+		if anim.has_animation(twin):
+			clip = anim_name if current.ends_with(TWIN) else twin
 	if backwards:
-		anim.play_backwards(anim_name, BLEND)
+		anim.play_backwards(clip, blend)
 	else:
-		anim.play(anim_name, BLEND)
+		anim.play(clip, blend)
 
 
 ## Keep `anim_name` in step with the state: state_marks are times in the state, anim_marks

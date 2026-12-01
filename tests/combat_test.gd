@@ -43,10 +43,12 @@ func _ready() -> void:
 	var missing := []
 	for a in ["Idle", "Run", "Roll", "Backstep", "Light1", "Light2", "Heavy", "Drink", "Hit", "Knockdown", "Death",
 			"Critical", "Thrust", "Lash", "Spin", "Transform", "TwoH_Idle", "TwoH_Run", "TwoH_Slash", "TwoH_Sweep", "TwoH_Heavy",
-			"Light3", "Heavy2", "RollSlash", "Leap", "TwoH_Overhead", "TwoH_Heavy2", "TwoH_Rising", "TwoH_Leap", "TwoH_Thrust"]:
+			"Light3", "Heavy2", "RollSlash", "Leap", "TwoH_Overhead", "TwoH_Heavy2", "TwoH_Rising", "TwoH_Leap", "TwoH_Thrust",
+			"Twin_Cross", "Twin_Rend", "StrafeFL", "StrafeFR", "StrafeBL", "StrafeBR",
+			"TwoH_StrafeFL", "TwoH_StrafeFR", "TwoH_StrafeBL", "TwoH_StrafeBR"]:
 		if not player.anim.has_animation(a):
 			missing.append(a)
-	_check(missing.is_empty(), "knight has all 30 animations %s" % ("" if missing.is_empty() else str(missing)))
+	_check(missing.is_empty(), "knight has all 40 animations %s" % ("" if missing.is_empty() else str(missing)))
 	_check(player._meshes.size() == 14 and player._offhand_meshes.size() == 1,
 		"all 14 weapon forms and the off-hand blade are loaded (%d, %d)" % [player._meshes.size(), player._offhand_meshes.size()])
 
@@ -766,6 +768,34 @@ func _ready() -> void:
 	_check(player._anim_name == &"TwoH_StrafeR", "two-handed forms strafe two-handed (%s)" % player._anim_name)
 	Input.action_release("move_right")
 	player.toggle_lock()
+	await _reset(5.0)
+	player.toggle_lock()
+	Input.action_press("move_left")
+	Input.action_press("move_back")
+	await _seconds(0.4)
+	var diag := player._anim_name
+	Input.action_release("move_left")
+	Input.action_release("move_back")
+	var dirs := [Player._strafe_direction(1, 0), Player._strafe_direction(1, 1), Player._strafe_direction(0, 1),
+		Player._strafe_direction(-1, 1), Player._strafe_direction(-1, 0), Player._strafe_direction(-1, -1),
+		Player._strafe_direction(0, -1), Player._strafe_direction(1, -1)]
+	_check(diag == &"StrafeBL" and dirs == ["Run", "StrafeFR", "StrafeR", "StrafeBR", "Back", "StrafeBL", "StrafeL", "StrafeFL"],
+		"locked on, moving at a diagonal plays the diagonal strafe: eight directions (%s)" % diag)
+	player.toggle_lock()
+	# a repeated swing (the whip's lash, lash) crossfades through the clip's twin instead of snapping
+	await _reset(6.0, &"threaded_cane", 1)
+	var clips := []
+	var lash_token := -1
+	for i in 60 * 3:
+		if i % 6 == 0:
+			player.request(&"attack")
+		await _frames(1)
+		if player.state == Player.State.ATTACK and player.sword_hitbox.token != lash_token:
+			lash_token = player.sword_hitbox.token
+			clips.append(String(player.anim.current_animation))
+			if clips.size() >= 2:
+				break
+	_check(clips == ["Lash", "Lash_b"], "a lash after a lash plays the clip's twin, so they blend %s" % str(clips))
 
 	# --- the weapon hitbox follows the form (its size, and the step its in-between checks use)
 	var fit_bad := []
@@ -963,10 +993,19 @@ func _mode_checks() -> void:
 	var fist: float = g.hitboxes[&"fist_l"].damage / float(g.hitbox_defs[&"fist_l"].damage)
 	_check(g.nightmare and is_equal_approx(g.max_health, 1300.0 * Golem.NIGHTMARE_HEALTH) and is_equal_approx(fist, Golem.NIGHTMARE_DAMAGE),
 		"nightmare: the golem has 35%% more health (%.0f) and hits 30%% harder (x%.2f)" % [g.max_health, fist])
+	var streams: int = Music._streams.size()
+	var looping: bool = Music._streams.values().all(func(st: AudioStreamWAV) -> bool: return st.loop_mode == AudioStreamWAV.LOOP_FORWARD)
 	g._awaken()
 	g.ai_enabled = true
+	var theme: StringName = Music.current
 	await _seconds(3.0)
 	_check(g.phase == 2, "nightmare: it goes into phase two as soon as it wakes")
+	_check(streams == 7 and looping and theme == &"golem" and Music.intense,
+		"music: seven looping stems; the boss's theme starts as it wakes, its phase-two layer with phase two (%s)" % theme)
+	g.health = 1.0
+	g._die()
+	await _frames(2)
+	_check(Music.current == &"", "music: the theme fades when the fight is won")
 	nm.queue_free()
 	await _frames(3)
 	var nh := await _mode_main(&"hunter", &"nightmare")
