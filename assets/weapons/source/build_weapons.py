@@ -10,7 +10,7 @@ the knight's hand and swaps them when the weapon transforms.
 build_knight.py imports this file to preview a weapon in the knight's hand.
 """
 import bpy, bmesh, math, sys, os
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 STEEL = (0.66, 0.68, 0.72)
 DARK = (0.22, 0.22, 0.25)
@@ -20,6 +20,7 @@ WOOD = (0.36, 0.23, 0.13)
 GOLD = (0.78, 0.6, 0.24)
 RUST = (0.45, 0.3, 0.22)
 BLOOD = (0.42, 0.05, 0.05)
+MOON = (0.62, 0.78, 0.95)
 
 FORMS = ["cleaver", "cleaver_ext", "sword", "greatsword", "cane", "whip", "axe", "poleaxe", "pistol"]
 
@@ -81,6 +82,20 @@ class Builder:
         bmesh.ops.translate(t, verts=t.verts[:], vec=Vector(center))
         self._add(t, color)
 
+    def pin(self, center, r, length, color, sides=8):
+        """A short cylinder across the blade (along X): a hinge pin or rivet."""
+        t = bmesh.new()
+        bmesh.ops.create_cone(t, cap_ends=True, segments=sides, radius1=r, radius2=r, depth=length)
+        bmesh.ops.rotate(t, verts=t.verts[:], cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90), 3, "Y"))
+        bmesh.ops.translate(t, verts=t.verts[:], vec=Vector(center))
+        self._add(t, color)
+
+    def wraps(self, z0, z1, r, color, n=4):
+        """Grip wrapping: raised rings up a handle."""
+        for i in range(n):
+            z = z0 + (z1 - z0) * (i + 0.5) / n
+            self.rod(z - 0.008, z + 0.008, r * 1.18, color, sides=6)
+
     def blade(self, z0, z1, width, thick, color, y=0.0, point=True):
         """A flat blade from z0 to z1, optionally tapering to a point."""
         self.box((0, y, (z0 + z1) / 2), (thick, width, z1 - z0), color, taper_top=0.25 if point else 1.0)
@@ -105,69 +120,114 @@ class Builder:
 def build(name, collection):
     b = Builder()
     if name == "cleaver":
-        # folded saw cleaver: short heavy blade, saw teeth on the back
+        # folded saw cleaver: short heavy blade, saw teeth on the back, the hinge at its heel
         b.rod(-0.13, 0.07, 0.02, LEATHER, sides=6)
+        b.wraps(-0.11, 0.05, 0.02, DARK)
         b.box((0, 0, 0.09), (0.03, 0.08, 0.04), DARK)
+        b.pin((0, 0.0, 0.1), 0.026, 0.05, STEEL)
         b.blade(0.1, 0.66, 0.12, 0.02, STEEL, y=0.02, point=False)
+        b.box((0, 0.045, 0.38), (0.024, 0.02, 0.5), SILVER)              # the honed edge
+        b.box((0, 0.0, 0.4), (0.022, 0.018, 0.44), DARK)                 # a fuller
+        b.box((0, 0.03, 0.5), (0.023, 0.05, 0.12), BLOOD)                # old blood
         b.box((0, 0.02, 0.67), (0.02, 0.12, 0.03), RUST)
         b.teeth(0.14, 0.64, -0.05, 9, RUST)
         b.ball((0, 0, -0.15), 0.024, DARK)
     elif name == "cleaver_ext":
         # extended: the handle opens into a long shaft with the saw at the end
         b.rod(-0.13, 0.62, 0.021, LEATHER, sides=6)
+        b.wraps(-0.11, 0.08, 0.021, DARK)
+        b.wraps(0.3, 0.5, 0.021, DARK, n=3)
         b.box((0, 0, 0.64), (0.035, 0.07, 0.05), DARK)
+        b.pin((0, 0.0, 0.65), 0.03, 0.06, STEEL)
+        b.box((0, 0.03, 0.6), (0.03, 0.03, 0.12), DARK)                  # hinge plates
         b.blade(0.66, 1.5, 0.12, 0.02, STEEL, y=0.02, point=False)
+        b.box((0, 0.045, 1.08), (0.024, 0.02, 0.8), SILVER)
+        b.box((0, 0.0, 1.08), (0.022, 0.018, 0.7), DARK)
         b.teeth(0.7, 1.46, -0.05, 13, RUST)
         b.box((0, 0.02, 1.0), (0.021, 0.1, 0.12), BLOOD)
+        b.box((0, 0.02, 1.3), (0.021, 0.08, 0.08), BLOOD)
         b.ball((0, 0, -0.15), 0.024, DARK)
     elif name == "sword":
-        # holy longsword
+        # holy longsword: a fullered blade, a quillon crossguard with curled ends, a pale pommel stone
         b.rod(-0.14, 0.08, 0.018, LEATHER, sides=6)
+        b.wraps(-0.12, 0.06, 0.018, GOLD, n=3)
         b.ball((0, 0, -0.16), 0.026, GOLD)
+        b.ball((0, 0, -0.185), 0.014, MOON)
         b.box((0, 0, 0.09), (0.035, 0.24, 0.035), GOLD)
+        b.ball((0, 0.125, 0.105), 0.02, GOLD)
+        b.ball((0, -0.125, 0.105), 0.02, GOLD)
+        b.box((0, 0, 0.14), (0.02, 0.07, 0.06), GOLD, taper_top=0.6)    # the ricasso's langet
         b.blade(0.1, 1.02, 0.055, 0.012, SILVER)
+        b.box((0, 0, 0.5), (0.014, 0.012, 0.7), STEEL)                   # the fuller
     elif name == "greatsword":
-        # the longsword slotted into its heavy sheath
+        # the longsword slotted into its heavy sheath, with a crescent moon on its face
         b.rod(-0.16, 0.08, 0.02, LEATHER, sides=6)
+        b.wraps(-0.14, 0.06, 0.02, GOLD, n=3)
         b.ball((0, 0, -0.18), 0.028, GOLD)
+        b.ball((0, 0, -0.205), 0.015, MOON)
         b.box((0, 0, 0.09), (0.04, 0.26, 0.04), GOLD)
         b.blade(0.1, 1.78, 0.2, 0.05, DARK, point=False)
         b.box((0, 0, 1.79), (0.05, 0.2, 0.04), GOLD, taper_top=0.4)
         b.box((0, 0.101, 0.94), (0.052, 0.012, 1.68), GOLD)
         b.box((0, -0.101, 0.94), (0.052, 0.012, 1.68), GOLD)
         b.box((0, 0, 0.5), (0.055, 0.06, 0.5), SILVER)
+        for k in range(5):                                               # a crescent of studs
+            a = math.radians(-70 + 35 * k)
+            b.ball((0.028, math.sin(a) * 0.06, 1.25 + math.cos(a) * 0.06), 0.014, MOON)
+        b.box((0.026, 0, 1.55), (0.01, 0.16, 0.012), GOLD)
     elif name == "cane":
+        # the blades are hidden segments: silver rings mark the joints
         b.rod(-0.1, 0.92, 0.016, DARK, sides=6)
+        for z in (0.2, 0.36, 0.52, 0.68, 0.84):
+            b.rod(z - 0.006, z + 0.006, 0.02, SILVER, sides=6)
+        b.wraps(-0.08, 0.06, 0.016, LEATHER, n=3)
         b.ball((0, 0, -0.12), 0.032, SILVER)
+        b.box((0, 0, 0.08), (0.03, 0.03, 0.02), SILVER)
         b.rod(0.88, 0.96, 0.018, SILVER, sides=6, taper=0.4)
     elif name == "whip":
         # just the handle: the blades on their cord are simulated in the game (whip_rope.gd)
         b.rod(-0.1, 0.24, 0.017, DARK, sides=6)
+        b.wraps(-0.08, 0.18, 0.017, LEATHER, n=4)
         b.ball((0, 0, -0.12), 0.032, SILVER)
         b.box((0, 0, 0.25), (0.03, 0.03, 0.03), SILVER)
     elif name == "axe":
         b.rod(-0.16, 0.55, 0.022, WOOD, sides=6)
+        b.wraps(-0.14, 0.06, 0.022, LEATHER, n=4)
         b.box((0, 0.11, 0.45), (0.02, 0.2, 0.17), STEEL, taper_top=1.15)
+        b.box((0, 0.17, 0.38), (0.021, 0.08, 0.06), STEEL)               # the bearded lower edge
         b.box((0, 0.2, 0.45), (0.022, 0.03, 0.24), SILVER)
         b.box((0, -0.06, 0.46), (0.02, 0.1, 0.05), DARK, taper_top=0.4)
         b.box((0, 0, 0.57), (0.03, 0.03, 0.04), DARK)
+        b.box((0, 0, 0.36), (0.028, 0.03, 0.16), DARK)                   # langet down the haft
+        for z in (0.42, 0.48):
+            b.pin((0, 0.06, z), 0.01, 0.03, SILVER)                      # rivets
     elif name == "pistol":
         # flintlock for the left hand: the barrel runs along the hand bone (+Z here), so it
         # points where the arm points; -Y here is "up" when the arm is raised to aim
         b.rod(0.0, 0.34, 0.017, DARK, sides=8, y=-0.04)
         b.rod(0.31, 0.35, 0.022, GOLD, sides=8, y=-0.04)
+        b.rod(0.12, 0.14, 0.021, GOLD, sides=8, y=-0.04)
         b.box((0, -0.03, 0.07), (0.045, 0.05, 0.16), DARK)
         b.box((0, -0.065, 0.02), (0.012, 0.03, 0.04), STEEL)
+        b.box((0, -0.07, 0.07), (0.012, 0.02, 0.03), STEEL)              # the hammer
+        b.box((0, 0.0, 0.0), (0.03, 0.03, 0.05), STEEL)                  # trigger guard
         b.box((0, 0.035, -0.005), (0.04, 0.12, 0.05), WOOD)
         b.box((0, 0.09, -0.02), (0.045, 0.03, 0.06), GOLD)
     elif name == "poleaxe":
         # the haft telescopes out; held two-handed with the left hand low
         b.rod(-0.62, 1.42, 0.022, WOOD, sides=6)
+        b.wraps(-0.5, -0.2, 0.022, LEATHER, n=4)
+        b.wraps(0.0, 0.25, 0.022, LEATHER, n=3)
+        b.rod(0.6, 0.64, 0.027, DARK, sides=6)                           # the telescope's collar
         b.rod(-0.66, -0.6, 0.026, DARK, sides=6, taper=0.3)
         b.box((0, 0.15, 1.28), (0.022, 0.28, 0.24), STEEL, taper_top=1.15)
+        b.box((0, 0.24, 1.2), (0.023, 0.1, 0.08), STEEL)
         b.box((0, 0.28, 1.28), (0.024, 0.03, 0.32), SILVER)
         b.box((0, -0.09, 1.3), (0.02, 0.14, 0.06), DARK, taper_top=0.4)
         b.box((0, 0, 1.46), (0.03, 0.03, 0.1), DARK, taper_top=0.3)
+        b.box((0, 0, 1.12), (0.029, 0.03, 0.22), DARK)                   # langets
+        for z in (1.22, 1.3, 1.38):
+            b.pin((0, 0.08, z), 0.011, 0.03, SILVER)
         b.box((0, 0, 0.0), (0.03, 0.03, 0.08), DARK)
     else:
         raise ValueError(name)

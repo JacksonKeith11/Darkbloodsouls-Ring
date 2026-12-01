@@ -180,6 +180,57 @@ def crystal(bone, base, direction, length, r):
         d.color = (1, 0.5, 0.1, 1)
     add_part(me, bone)
 
+def strand(bone, top, length, width, seed, sway=(0.0, 0.0)):
+    """A hanging vine or beard of moss: a few thin, slightly kinked segments, darker at the tip."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    p = Vector(top)
+    n = 4
+    for i in range(n):
+        seg_len = length / n
+        nxt = p + Vector((sway[0] * seg_len + rng.uniform(-0.03, 0.03), sway[1] * seg_len + rng.uniform(-0.03, 0.03), -seg_len))
+        c = bmesh.ops.create_cube(bm, size=1.0)
+        vs = c["verts"]
+        w = width * (1.0 - 0.15 * i)
+        for v in vs:
+            v.co = Vector((v.co.x * w, v.co.y * w * 0.5, v.co.z * seg_len * 1.1))
+        mid = (p + nxt) * 0.5
+        q = (nxt - p).normalized().to_track_quat("Z", "Y")
+        bmesh.ops.rotate(bm, verts=vs, cent=(0, 0, 0), matrix=q.to_matrix())
+        bmesh.ops.translate(bm, verts=vs, vec=mid)
+        p = nxt
+    me = bpy.data.meshes.new(f"strand_{bone}")
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(STONE)
+    col = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    zs = [v.co.z for v in me.vertices]
+    z0, z1 = min(zs), max(zs)
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            h = (co.z - z0) / max(z1 - z0, 1e-4)
+            c = MOSS * (0.55 + 0.45 * h)
+            col.data[li].color = (c.x, c.y, c.z, 1)
+    add_part(me, bone)
+
+def rune(bone, center, size, rot=(0, 0, 0)):
+    """A glowing crack carved into the stone; it shares the core's material, so it flares with the tell."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    bmesh.ops.rotate(bm, verts=bm.verts[:], cent=(0, 0, 0), matrix=Euler([math.radians(a) for a in rot]).to_matrix())
+    bmesh.ops.translate(bm, verts=bm.verts[:], vec=Vector(center))
+    me = bpy.data.meshes.new(f"rune_{bone}")
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(GLOW)
+    col = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    for d in col.data:
+        d.color = (1, 0.5, 0.1, 1)
+    add_part(me, bone)
+
 def add_part(me, bone):
     ob = bpy.data.objects.new(me.name, me)
     scene.collection.objects.link(ob)
@@ -211,6 +262,22 @@ crystal("chest", (0.18, 0.66, 2.86), (0.3, 0.7, 1.0), 0.6, 0.09)
 crystal("chest", (-0.26, 0.64, 2.78), (-0.45, 0.55, 1.0), 0.48, 0.08)
 crystal("chest", (0.02, 0.74, 2.56), (0.05, 1.0, 0.45), 0.36, 0.065)
 crystal("spine", (0.18, 0.56, 2.08), (0.35, 1.0, 0.25), 0.3, 0.055)
+# the detail pass: more crystals, runes carved round the core, and moss hanging off it
+crystal("chest", (-0.05, 0.6, 3.12), (-0.1, 0.5, 1.0), 0.42, 0.07)
+crystal("chest", (0.38, 0.62, 2.62), (0.6, 0.9, 0.3), 0.3, 0.055)
+crystal("head", (0.18, -0.05, 3.48), (0.35, 0.4, 1.0), 0.26, 0.05)
+crystal("hips", (-0.35, 0.4, 1.55), (-0.6, 0.9, 0.2), 0.28, 0.05)
+for sx in (1, -1):
+    rune("chest", (0.42 * sx, -0.7, 2.72), (0.028, 0.1, 0.36), rot=(0, 0, 12 * sx))
+    rune("chest", (0.36 * sx, -0.69, 2.45), (0.2, 0.1, 0.026), rot=(0, 0, -20 * sx))
+    rune("chest", (0.22 * sx, -0.62, 2.95), (0.16, 0.1, 0.024), rot=(0, 0, 30 * sx))
+rune("spine", (0, -0.44, 2.0), (0.42, 0.1, 0.026), rot=(0, 0, 6))
+rune("head", (0, -0.66, 3.43), (0.3, 0.06, 0.025))
+strand("chest", (0.55, -0.45, 2.3), 0.6, 0.09, 101, sway=(0.1, -0.1))
+strand("chest", (-0.3, -0.55, 2.25), 0.45, 0.08, 102, sway=(-0.05, -0.1))
+strand("head", (0.05, -0.55, 3.0), 0.35, 0.1, 103)
+strand("head", (-0.18, -0.5, 3.0), 0.28, 0.08, 104)
+strand("hips", (0.3, -0.42, 1.35), 0.4, 0.09, 105)
 
 for s, sx in (("L", 1), ("R", -1)):
     X = lambda x: x * sx
@@ -231,6 +298,10 @@ for s, sx in (("L", 1), ("R", -1)):
         rock(f"hand.{s}", (X(1.2 + dx), -0.38, 0.5), (0.18, 0.2, 0.18), seed + 20 + k, tint=0.88, mossy=False, cuts=1)
     rock(f"hand.{s}", (X(0.9), -0.28, 0.7), (0.17, 0.24, 0.17), seed + 25, tint=0.9, mossy=False, cuts=1)
     crystal(f"shoulder.{s}", (X(1.12), 0.22, 3.28), (0.3 * sx, 0.35, 1.0), 0.5 if s == "L" else 0.42, 0.085)
+    crystal(f"forearm.{s}", (X(1.42), 0.12, 1.7), (0.8 * sx, 0.5, 0.6), 0.3, 0.05)
+    rune(f"forearm.{s}", (X(1.17), -0.4, 1.5), (0.026, 0.1, 0.42), rot=(0, 0, 8 * sx))
+    strand(f"shoulder.{s}", (X(1.15), -0.35, 2.85), 0.75, 0.14, seed + 30, sway=(0.05 * sx, -0.05))
+    strand(f"upper_arm.{s}", (X(1.25), 0.2, 2.2), 0.55, 0.12, seed + 31, sway=(0.1 * sx, 0.1))
     orb(f"hips", (X(0.45), 0, 1.33), 0.13)
     rock(f"thigh.{s}", (X(0.5), 0, 1.05), (0.52, 0.56, 0.52), seed + 8)
     orb(f"thigh.{s}", (X(0.5), 0, 0.78), 0.12)
@@ -270,17 +341,17 @@ def merge(*poses):
         out.update(p)
     return out
 
-BASE = mirror({
-    "hips": {"loc": (0, 0, -0.06)},
-    "spine": {"rot": (4, 0, 0)},
-    "chest": {"rot": (8, 0, 0)},
-    "head": {"rot": (-12, 0, 0)},
-    "upper_arm.L": {"rot": (-8, -6, 0)},
-    "forearm.L": {"rot": (-18, 0, 0)},
-    "hand.L": {"rot": (-5, 0, 0)},
-    "thigh.L": {"rot": (-10, -3, 0)},
-    "shin.L": {"rot": (14, 0, 0)},
-    "foot.L": {"rot": (-4, 0, 0)},
+BASE = mirror({  # hunched like a great ape: knees bent, chest forward, head thrust out, fists low
+    "hips": {"loc": (0, 0, -0.1)},
+    "spine": {"rot": (6, 0, 0)},
+    "chest": {"rot": (12, 0, 0)},
+    "head": {"rot": (-18, 0, 0)},
+    "upper_arm.L": {"rot": (-12, -8, 0)},
+    "forearm.L": {"rot": (-20, 0, 0)},
+    "hand.L": {"rot": (-6, 0, 0)},
+    "thigh.L": {"rot": (-15, -4, 0)},
+    "shin.L": {"rot": (22, 0, 0)},
+    "foot.L": {"rot": (-7, 0, 0)},
 })
 
 def apply_pose(pose, frame, interp=None, easing=None):
@@ -324,7 +395,7 @@ def tweak(pose, **bones):
 
 # --- idle: slow breathing, 2 s loop
 idle_up = tweak(BASE,
-    hips={"loc": (0, 0, -0.03)}, chest={"rot": (5, 0, 0)}, head={"rot": (-9, 0, 0)},
+    hips={"loc": (0, 0, -0.05)}, chest={"rot": (7, 0, 0)}, head={"rot": (-14, 0, 0)},
     upper_arm_L={"rot": (-6, -9, 0)}, upper_arm_R={"rot": (-6, 9, 0)},
     forearm_L={"rot": (-22, 0, 0)}, forearm_R={"rot": (-22, 0, 0)})
 # shifts its weight and looks from side to side, one fist flexing: 5 s loop

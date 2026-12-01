@@ -81,6 +81,13 @@ slam), and the two-handed `TwoH_Overhead`, `TwoH_Heavy2`, `TwoH_Rising`, `TwoH_L
 marks are in `ANIM_MARKS`. The combat test checks every move of every form has marks and lands from 2 m, and
 `tests/moveset_shots.tscn` renders each new one at its live frames.
 
+## Weapon models
+
+`build_weapons.py` builds each form from `Builder` primitives: `box`, `rod`, `ball`, `blade`, `teeth`, `pin`
+(a cylinder across the blade: hinges, rivets) and `wraps` (grip rings). The detail (wraps, fullers, hinges at
+the trick joints, langets, rivets, the greatsword's moon studs) never changes a weapon's length or width, so
+reach stays what the hitbox says.
+
 ## Adding a weapon or form
 
 1. Model the form in `build_weapons.py` in grip space (along +Z) and regenerate `weapons.glb`.

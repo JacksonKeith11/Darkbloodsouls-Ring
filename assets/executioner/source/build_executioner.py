@@ -180,14 +180,36 @@ def blade(bone, grip, direction, color):
 box("hips", (0, 0, 1.72), (0.72, 0.46, 0.3), LEATHER)
 box("hips", (0, -0.25, 1.32), (0.5, 0.05, 0.75), LEATHER, rot=(-4, 0, 0))   # the apron
 box("hips", (0, 0.2, 1.4), (0.62, 0.05, 0.55), CLOTH, rot=(5, 0, 0))        # a tattered back skirt
-box("spine", (0, 0, 2.1), (0.62, 0.42, 0.42), SKIN_D, taper=1.12)
-box("chest", (0, 0, 2.55), (0.86, 0.5, 0.58), SKIN, taper=1.1, taper_bottom=0.9)
+box("spine", (0, -0.03, 2.1), (0.74, 0.52, 0.46), SKIN_D, taper=1.12)          # a heavy gut
+box("chest", (0, 0, 2.55), (1.0, 0.6, 0.64), SKIN, taper=1.12, taper_bottom=0.88)  # a barrel chest
+for sx in (1, -1):                                                              # trapezius: hunched mass
+    box("chest", (0.24 * sx, 0.06, 2.84), (0.34, 0.4, 0.2), SKIN, rot=(0, -22 * sx, 0), taper=0.8)
 for k, sx in ((0, 1), (1, -1)):  # chains across the chest, shoulder to hip
     for i in range(7):
         t = i / 6
-        p = Vector((0.36 * sx - 0.72 * sx * t, -0.27, 2.78 - 0.5 * t))
+        p = Vector((0.4 * sx - 0.8 * sx * t, -0.32, 2.8 - 0.52 * t))
         box("chest", tuple(p), (0.1, 0.03, 0.06), IRON_L, rot=(0, 35 * sx, 0), mat=IRON)
-box("chest", (0, 0.05, 2.8), (0.5, 0.36, 0.12), IRON_C, mat=IRON)            # iron collar
+box("chest", (0, 0.05, 2.82), (0.56, 0.42, 0.13), IRON_C, mat=IRON)           # iron collar
+# the belt: a broad strap with iron rings and a hanging hook
+box("hips", (0, 0, 1.86), (0.8, 0.54, 0.12), LEATHER)
+box("hips", (0, -0.28, 1.86), (0.16, 0.04, 0.14), IRON_C, mat=IRON)
+for x in (-0.28, 0.3):
+    bm_ring = bmesh.new()
+    bmesh.ops.create_cone(bm_ring, cap_ends=False, segments=8, radius1=0.06, radius2=0.06, depth=0.02)
+    bmesh.ops.rotate(bm_ring, verts=bm_ring.verts[:], cent=(0, 0, 0), matrix=Euler((math.radians(90), 0, 0)).to_matrix())
+    bmesh.ops.translate(bm_ring, verts=bm_ring.verts[:], vec=(x, -0.28, 1.75))
+    finish(bm_ring, "hips", IRON_L, IRON)
+for i in range(3):                                                              # a short chain off the belt
+    box("hips", (0.34, -0.26, 1.66 - i * 0.09), (0.05, 0.03, 0.08), IRON_L, rot=(0, 0, 20 * (i % 2)), mat=IRON)
+# blood stains on the apron, and a ragged hem
+box("hips", (0.08, -0.282, 1.25), (0.22, 0.012, 0.3), (0.2, 0.05, 0.04), rot=(-4, 0, 12))
+box("hips", (-0.12, -0.282, 1.05), (0.14, 0.012, 0.18), (0.18, 0.05, 0.04), rot=(-4, 0, -8))
+for i, x in enumerate((-0.2, -0.07, 0.06, 0.19)):
+    box("hips", (x, -0.27, 0.92 - 0.04 * (i % 2)), (0.11, 0.04, 0.12), LEATHER, rot=(-4, 0, 6 * (i - 1.5)))
+# a ragged hood draped from the back of the cage over the shoulders
+box("head", (0, 0.2, 2.86), (0.6, 0.07, 0.42), CLOTH, rot=(14, 0, 0), taper=1.4)
+for i, x in enumerate((-0.22, -0.07, 0.08, 0.23)):
+    box("head", (x, 0.26, 2.6 - 0.05 * (i % 2)), (0.13, 0.05, 0.18), CLOTH, rot=(18, 0, 5 * (i - 1.5)))
 
 # --- the hood: an iron cage round a dark head, ember eyes inside
 ball("head", (0, -0.06, 3.0), 0.21, (0.05, 0.04, 0.04), scale=(1, 1, 1.15))
@@ -210,15 +232,23 @@ for s, sx in (("L", 1), ("R", -1)):
     # a heavy iron pauldron on the shoulder, bare arms bound in leather
     box(f"shoulder.{s}", X((0.5, 0, 2.72)), (0.38, 0.44, 0.2), IRON_C, rot=(0, -18 * sx, 0), mat=IRON)
     box(f"shoulder.{s}", X((0.56, 0, 2.6)), (0.3, 0.4, 0.08), IRON_L, rot=(0, -30 * sx, 0), mat=IRON)
-    seg(f"upper_arm.{s}", X((0.46, 0, 2.62)), X((0.54, 0, 2.12)), 0.15, SKIN, taper=0.85)
-    ball(f"upper_arm.{s}", X((0.54, 0, 2.1)), 0.13, SKIN_D)
-    seg(f"forearm.{s}", X((0.54, 0, 2.08)), X((0.57, -0.05, 1.62)), 0.14, LEATHER, taper=0.82)
-    box(f"hand.{s}", X((0.57, -0.07, 1.5)), (0.17, 0.19, 0.22), SKIN_D)
+    seg(f"upper_arm.{s}", X((0.46, 0, 2.62)), X((0.54, 0, 2.12)), 0.19, SKIN, taper=0.82)
+    ball(f"upper_arm.{s}", X((0.54, 0, 2.1)), 0.15, SKIN_D)
+    seg(f"forearm.{s}", X((0.54, 0, 2.08)), X((0.57, -0.05, 1.62)), 0.17, LEATHER, taper=0.8)
+    for k in range(3):                                                          # bandage wraps
+        z = 2.0 - k * 0.12
+        seg(f"forearm.{s}", X((0.545 + k * 0.006, -0.012 * k, z)), X((0.548 + k * 0.006, -0.012 * k - 0.004, z - 0.035)), 0.172 - k * 0.01, (0.62, 0.56, 0.46))
+    seg(f"forearm.{s}", X((0.565, -0.045, 1.72)), X((0.57, -0.05, 1.63)), 0.16, IRON_C, mat=IRON)   # a shackle
+    for k in range(3):                                                          # its broken chain
+        box(f"forearm.{s}", X((0.66, -0.05, 1.62 - k * 0.09)), (0.04, 0.025, 0.08), IRON_L, rot=(0, 0, 25 * (k % 2)), mat=IRON)
+    box(f"hand.{s}", X((0.57, -0.07, 1.5)), (0.2, 0.22, 0.24), SKIN_D)
     # legs under the skirt: wrapped thighs, iron-shod boots
-    seg(f"thigh.{s}", X((0.21, 0, 1.6)), X((0.23, 0, 0.92)), 0.17, LEATHER, taper=0.82)
+    seg(f"thigh.{s}", X((0.21, 0, 1.6)), X((0.23, 0, 0.92)), 0.21, LEATHER, taper=0.8)
     ball(f"thigh.{s}", X((0.23, -0.03, 0.9)), 0.12, IRON_C, mat=IRON)
-    seg(f"shin.{s}", X((0.23, 0, 0.88)), X((0.23, 0.03, 0.18)), 0.14, LEATHER, taper=0.85)
-    box(f"foot.{s}", X((0.23, -0.08, 0.08)), (0.22, 0.42, 0.16), IRON_C, mat=IRON)
+    seg(f"shin.{s}", X((0.23, 0, 0.88)), X((0.23, 0.03, 0.18)), 0.17, LEATHER, taper=0.85)
+    box(f"foot.{s}", X((0.23, -0.08, 0.08)), (0.26, 0.46, 0.18), IRON_C, mat=IRON)
+    box(f"foot.{s}", X((0.23, -0.32, 0.06)), (0.2, 0.08, 0.1), IRON_L, mat=IRON, taper=0.6)          # toe cap
+    seg(f"shin.{s}", X((0.23, 0.0, 0.42)), X((0.23, 0.01, 0.2)), 0.16, IRON_C, mat=IRON)              # boot cuff
 
 # --- the axe: a long haft and a crescent blade, on the "axe" bone
 seg("axe", GRIP - AXE_DIR * 0.25, GRIP + AXE_DIR * 1.95, 0.045, WOOD, sides=6)
@@ -290,10 +320,10 @@ def make_action(name, keys):
 
 # a slouched, heavy stance: head low, the axe hanging from the right hand
 BASE = merge(mirror({
-    "hips": {"loc": (0, 0, -0.05)},
-    "spine": {"rot": (6, 0, 0)}, "chest": {"rot": (8, 0, 0)}, "head": {"rot": (-10, 0, 0)},
-    "upper_arm.L": {"rot": (-6, -10, 0)}, "forearm.L": {"rot": (-20, 0, 0)},
-    "thigh.L": {"rot": (-8, -4, 0)}, "shin.L": {"rot": (12, 0, 0)}, "foot.L": {"rot": (-4, 0, 0)},
+    "hips": {"loc": (0, 0, -0.09)},
+    "spine": {"rot": (9, 0, 0)}, "chest": {"rot": (13, 0, 0)}, "head": {"rot": (-17, 0, 0)},
+    "upper_arm.L": {"rot": (-8, -12, 0)}, "forearm.L": {"rot": (-24, 0, 0)},
+    "thigh.L": {"rot": (-12, -5, 0)}, "shin.L": {"rot": (19, 0, 0)}, "foot.L": {"rot": (-7, 0, 0)},
 }), {"upper_arm.R": {"rot": (-10, 12, 0)}, "forearm.R": {"rot": (-25, 0, 0)}, "hand.R": {"rot": (10, 0, 0)}})
 
 def pose(**bones):
@@ -304,8 +334,9 @@ def pose(**bones):
     return out
 
 # --- idle: breathing, the head turning a little, 4 s
-idle_b = pose(hips={"loc": (0, 0, -0.08)}, chest={"rot": (10, 0, 2)}, head={"rot": (-8, 0, 8)})
-idle_c = pose(chest={"rot": (7, 0, -2)}, head={"rot": (-12, 0, -8)})
+idle_b = pose(hips={"loc": (0, 0, -0.13)}, chest={"rot": (17, 0, 3)}, head={"rot": (-14, 0, 10)},
+              upper_arm_L={"rot": (-6, -14, 0)})
+idle_c = pose(hips={"loc": (0, 0, -0.07)}, chest={"rot": (11, 0, -3)}, head={"rot": (-20, 0, -10)})
 make_action("Idle", [(0, BASE), (40, idle_b), (80, idle_c), (120, BASE)])
 
 # --- walk: a heavy trudge, the axe dragging, 1.2 s loop

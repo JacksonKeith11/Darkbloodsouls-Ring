@@ -35,7 +35,8 @@ w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.6
 pos = Vector({"front": (0, -12, 2.2), "side": (12, 0, 2.2), "three": (7.5, -9.5, 3.2)}[view]) * K
 bpy.ops.object.camera_add(location=pos)
 cam = bpy.context.active_object
-d = Vector((0, -0.6, 1.7)) * K - cam.location
+# TARGET_Z: the height the camera looks at, in metres before CAMSCALE (default 1.7); with LENS, frames a close-up
+d = Vector((0, -0.6, float(os.environ.get("TARGET_Z", "1.7")))) * K - cam.location
 cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
 cam.data.lens = float(os.environ.get("LENS", "55"))
 scene.camera = cam

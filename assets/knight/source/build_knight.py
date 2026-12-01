@@ -204,12 +204,39 @@ box("head", (0, 0.16, 1.9), (0.024, 0.07, 0.06), CLOTH_D, rot=(-55, 0, 0))
 box("hips", (0.16, -0.06, 0.95), (0.07, 0.05, 0.075), LEATHER)
 box("hips", (0, 0.13, 0.84), (0.22, 0.03, 0.14), STEEL_D, rot=(8, 0, 0))
 
+# --- the silhouette pass: a hunter's high collar, a gorget, a keel and sash on the breastplate,
+# a fuller plume, a bevor and cheek plates on the helm, vials on the belt, and gold trim
+seg("chest", (0, 0, 1.575), (0, 0, 1.625), 0.135, STEEL)                       # gorget
+seg("chest", (0, 0, 1.6), (0, 0, 1.612), 0.14, GOLD)
+box("chest", (0, 0.1, 1.68), (0.34, 0.03, 0.17), LEATHER, rot=(-14, 0, 0), taper=1.25)  # high collar
+for sx in (1, -1):
+    box("chest", (0.16 * sx, 0.03, 1.68), (0.03, 0.15, 0.15), LEATHER, rot=(-8, 0, -28 * sx), taper=1.15)
+box("chest", (0, -0.152, 1.47), (0.035, 0.03, 0.2), STEEL, taper=0.6)          # keel
+box("chest", (0.03, -0.147, 1.42), (0.055, 0.014, 0.44), LEATHER, rot=(0, 0, -34))  # sash
+box("chest", (-0.06, -0.156, 1.36), (0.05, 0.012, 0.045), GOLD, rot=(0, 0, -34))   # its buckle
+for x in (-0.105, 0.105):                                                          # tabard trim
+    box("chest", (x, -0.149, 1.37), (0.012, 0.012, 0.24), GOLD)
+box("hips", (0, -0.163, 0.66), (0.15, 0.012, 0.016), GOLD, rot=(-6, 0, 0))         # tabard hem
+box("hips", (0.11, -0.1, 0.88), (0.036, 0.036, 0.09), (0.55, 0.08, 0.07))         # blood vials
+box("hips", (0.06, -0.12, 0.885), (0.036, 0.036, 0.09), (0.55, 0.08, 0.07))
+box("hips", (0.085, -0.11, 0.935), (0.1, 0.05, 0.02), LEATHER)
+box("head", (0, -0.112, 1.685), (0.17, 0.06, 0.09), STEEL, rot=(12, 0, 0), taper_bottom=0.55)  # bevor
+for sx in (1, -1):
+    box("head", (0.105 * sx, -0.06, 1.73), (0.03, 0.1, 0.1), STEEL_D, rot=(0, 0, 12 * sx))      # cheek plates
+for i, x in enumerate((-0.035, -0.012, 0.012, 0.035)):                                        # breaths
+    box("head", (x - 0.03, -0.128, 1.7), (0.008, 0.01, 0.03), DARK)
+box("head", (0.0, 0.05, 2.02), (0.026, 0.12, 0.05), CLOTH, rot=(-12, 0, 0))     # plume: a taller fan
+box("head", (0.0, 0.185, 1.84), (0.022, 0.1, 0.05), CLOTH_D, rot=(-66, 0, 0))
+box("head", (0.0, 0.205, 1.765), (0.02, 0.09, 0.045), CLOTH_D, rot=(-80, 0, 0))
+
 for s, sx in (("L", 1), ("R", -1)):
     X = lambda v: (v[0] * sx, v[1], v[2])
     # pauldron: a dome and two overlapping lames, the lower one trimmed in gold
     ball(f"shoulder.{s}", X((0.22, 0, 1.535)), 0.115, STEEL, scale=(1.08, 1.05, 0.78))
     box(f"shoulder.{s}", X((0.275, 0, 1.465)), (0.11, 0.21, 0.03), STEEL, rot=(0, -28 * sx, 0))
     box(f"shoulder.{s}", X((0.3, 0, 1.425)), (0.09, 0.19, 0.028), GOLD, rot=(0, -38 * sx, 0))
+    box(f"shoulder.{s}", X((0.315, 0, 1.39)), (0.07, 0.17, 0.024), STEEL_D, rot=(0, -48 * sx, 0))
+    box(f"shoulder.{s}", X((0.2, 0, 1.63)), (0.1, 0.03, 0.05), STEEL, rot=(0, -20 * sx, 0))   # raised ridge
     seg(f"upper_arm.{s}", X((0.21, 0, 1.47)), X((0.245, 0, 1.25)), 0.064, STEEL_D)
     # elbow: a couter with a fan plate behind
     ball(f"upper_arm.{s}", X((0.25, 0.0, 1.22)), 0.064, STEEL)
@@ -219,6 +246,9 @@ for s, sx in (("L", 1), ("R", -1)):
     seg(f"forearm.{s}", X((0.265, -0.024, 1.035)), X((0.27, -0.03, 0.965)), 0.06, STEEL_D, taper=1.22)
     box(f"hand.{s}", X((0.27, -0.045, 0.915)), (0.08, 0.09, 0.1), STEEL_D)
     box(f"hand.{s}", X((0.27, -0.088, 0.9)), (0.084, 0.02, 0.035), STEEL)
+    box(f"hand.{s}", X((0.27, -0.06, 0.855)), (0.075, 0.07, 0.03), STEEL, taper=0.85)  # finger lames
+    # a coat panel down the outside of the thigh
+    box(f"thigh.{s}", X((0.165, 0.03, 0.72)), (0.03, 0.2, 0.34), CLOTH_D, rot=(4, 0, -5 * sx), taper=0.9, taper_bottom=1.2)
     # tassets over the top of the thigh, then the cuisse
     box(f"thigh.{s}", X((0.12, -0.05, 0.86)), (0.15, 0.03, 0.13), STEEL_D, rot=(-10, 0, -8 * sx))
     box(f"thigh.{s}", X((0.125, -0.065, 0.775)), (0.135, 0.028, 0.1), STEEL, rot=(-12, 0, -8 * sx))
@@ -411,15 +441,15 @@ def make_action(name, keys):
     return act
 
 # ready stance: left foot forward, weapon raised in front, left hand loose
-BASE = {
-    "hips": {"loc": (0, 0, -0.03)},
-    "spine": {"rot": (4, 0, 0)},
-    "chest": {"rot": (3, 0, 0)},
-    "head": {"rot": (-6, 0, 0)},
-    "thigh.L": {"rot": (-12, -3, 0)}, "shin.L": {"rot": (16, 0, 0)}, "foot.L": {"rot": (-4, 0, 0)},
-    "thigh.R": {"rot": (8, 3, 0)}, "shin.R": {"rot": (10, 0, 0)}, "foot.R": {"rot": (-18, 0, 0)},
-    "upper_arm.R": {"rot": (-12, 8, 0)}, "forearm.R": {"rot": (-40, 0, 0)},
-    "upper_arm.L": {"rot": (-10, -14, 0)}, "forearm.L": {"rot": (-30, 0, 0)},
+BASE = {  # a low, guarded stance: knees bent, weight forward, blade up, the free hand guarding
+    "hips": {"loc": (0, 0, -0.065), "rot": (0, 0, 6)},
+    "spine": {"rot": (7, 0, -3)},
+    "chest": {"rot": (4, 0, -4)},
+    "head": {"rot": (-10, 0, 4)},
+    "thigh.L": {"rot": (-24, -7, 0)}, "shin.L": {"rot": (30, 0, 0)}, "foot.L": {"rot": (-6, 0, 0)},
+    "thigh.R": {"rot": (10, 7, 0)}, "shin.R": {"rot": (24, 0, 0)}, "foot.R": {"rot": (-30, 0, 0)},
+    "upper_arm.R": {"rot": (-20, 10, 0)}, "forearm.R": {"rot": (-52, 0, 0)}, "hand.R": {"rot": (8, 0, 0)},
+    "upper_arm.L": {"rot": (-22, -18, 0)}, "forearm.L": {"rot": (-58, 0, 0)},
 }
 def with_(pose, **bones):
     out = dict(pose)
@@ -460,8 +490,9 @@ def strike(name, rest, wind_f, wind, hit_f, hit, end_f, follow=0.2, extra=()):
                 kp.handle_left.y = kp.handle_right.y = kp.co.y
 
 # --- idle
-idle2 = with_(BASE, hips={"loc": (0, 0, -0.045)}, chest={"rot": (5, 0, 0)},
-              upper_arm_R={"rot": (-14, 9, 0)}, upper_arm_L={"rot": (-12, -15, 0)})
+idle2 = with_(BASE, hips={"loc": (0, 0, -0.085), "rot": (0, 0, 6)}, spine={"rot": (8, 0, -3)}, chest={"rot": (8, 0, -4)},
+              head={"rot": (-12, 0, 4)},
+              upper_arm_R={"rot": (-23, 11, 0)}, upper_arm_L={"rot": (-25, -19, 0)})
 # a slow weight shift and a glance either way, 5 s loop
 idle_shift = with_(BASE, spine={"rot": (4, -2, 0)}, chest={"rot": (4, -1.5, 3)}, head={"rot": (-5, 0, 8)},
                    upper_arm_R={"rot": (-13, 9, 0)}, upper_arm_L={"rot": (-9, -12, 0)}, forearm_L={"rot": (-34, 0, 0)})
@@ -472,8 +503,8 @@ make_action("Idle", [(0, BASE), (30, idle2), (60, idle_shift), (90, idle2), (120
 # --- run: 20-frame cycle
 def run_contact():  # left foot forward
     return {
-        "hips": {"loc": (0, 0, -0.085), "rot": (0, 0, 8)},
-        "spine": {"rot": (12, 0, -4)},
+        "hips": {"loc": (0, 0, -0.11), "rot": (0, 0, 8)},
+        "spine": {"rot": (17, 0, -4)},
         "chest": {"rot": (4, 0, -8)},
         "head": {"rot": (-14, 0, 6)},
         "thigh.L": {"rot": (-38, 0, 0)}, "shin.L": {"rot": (12, 0, 0)}, "foot.L": {"rot": (16, 0, 0)},
@@ -483,8 +514,8 @@ def run_contact():  # left foot forward
     }
 def run_pass():  # left foot under, right swinging through
     return {
-        "hips": {"loc": (0, 0, 0.015), "rot": (0, 3, 0)},
-        "spine": {"rot": (9, 0, 0)},
+        "hips": {"loc": (0, 0, 0.035), "rot": (0, 3, 0)},
+        "spine": {"rot": (14, 0, 0)},
         "chest": {"rot": (3, 0, 0)},
         "head": {"rot": (-10, 0, 0)},
         "thigh.L": {"rot": (2, 0, 0)}, "shin.L": {"rot": (8, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},

@@ -5,12 +5,12 @@ regenerate, and commit the `.glb` with the script change.
 
 | Script | Output | Contents |
 |---|---|---|
-| `assets/knight/source/build_knight.py` | `assets/knight/knight.glb` | rig, bevelled armour (pauldrons, couters, gauntlets, faulds, tassets, knee cops, greaves, sabatons), a crested helm, the cape on three bones, flask; actions Idle, Run, Roll, Backstep, Light1, Light2, Heavy, Drink, Hit, Knockdown, Death, Critical, TwoH_Idle/Run/Slash/Sweep/Heavy, Spin, Lash, Thrust, Transform, Shoot, the moveset actions Light3, Heavy2, RollSlash, Leap, TwoH_Overhead, TwoH_Heavy2, TwoH_Rising, TwoH_Leap, TwoH_Thrust, plus StrafeL/R and QuickstepL/R/B (and TwoH_ versions) from the `strafe()` and `quickstep()` helpers |
-| `assets/golem/source/build_golem.py` | `assets/golem/golem.glb` | chiselled rocks rigidly bound to bones, knuckled fists, a jaw, a back ridge, glowing joint orbs and crystals; actions Idle, Walk, Slam, Sweep, SweepBack, Stagger, Stomp, Charge, Burst, Roar |
-| `assets/executioner/source/build_executioner.py` | `assets/executioner/executioner.glb` | the Hollow Executioner: a cage hood with ember eyes, chains across the chest, an apron, pauldrons, and a crescent axe on its own `axe` bone (child of `hand.R`) with an ember edge; actions Idle, Walk, Overhead, Feint, Sweep, Kick, Stagger, ChainSpin, Roar, Death |
+| `assets/knight/source/build_knight.py` | `assets/knight/knight.glb` | rig, bevelled armour (layered pauldrons, couters, gauntlets with finger lames, faulds, tassets, knee cops, greaves, sabatons), a gorget and a hunter's high collar, a keeled breastplate with a trimmed tabard and a sash, blood vials on the belt, coat panels on the thighs, a helm with a bevor, cheek plates and a swept plume, the cape on three bones, flask; actions Idle, Run, Roll, Backstep, Light1, Light2, Heavy, Drink, Hit, Knockdown, Death, Critical, TwoH_Idle/Run/Slash/Sweep/Heavy, Spin, Lash, Thrust, Transform, Shoot, the moveset actions Light3, Heavy2, RollSlash, Leap, TwoH_Overhead, TwoH_Heavy2, TwoH_Rising, TwoH_Leap, TwoH_Thrust, plus StrafeL/R and QuickstepL/R/B (and TwoH_ versions) from the `strafe()` and `quickstep()` helpers |
+| `assets/golem/source/build_golem.py` | `assets/golem/golem.glb` | chiselled rocks rigidly bound to bones, knuckled fists, a jaw, a back ridge, glowing joint orbs, crystals and rune cracks (all one emissive material), hanging moss and vines (`strand()`); actions Idle, Walk, Slam, Sweep, SweepBack, Stagger, Stomp, Charge, Burst, Roar |
+| `assets/executioner/source/build_executioner.py` | `assets/executioner/executioner.glb` | the Hollow Executioner: a cage hood with ember eyes and a ragged hood behind it, a barrel chest and gut crossed by chains, a ringed belt, a stained apron with a ragged hem, pauldrons, bandaged forearms with broken shackles, iron-capped boots, and a crescent axe on its own `axe` bone (child of `hand.R`) with an ember edge; actions Idle, Walk, Overhead, Feint, Sweep, Kick, Stagger, ChainSpin, Roar, Death |
 | `assets/weapons/source/build_weapons.py` | `assets/weapons/weapons.glb` | both forms of every trick weapon plus the pistol, in grip space |
 | `assets/arena/source/build_arena.py` | `assets/arena/arena.glb` | the arena pieces (see [arena.md](arena.md)) |
-| `assets/golem/source/render.py` | PNGs | Cycles renders of a rig's actions for checking poses |
+| `assets/golem/source/render.py` | PNGs | Cycles renders of a rig's actions for checking poses (`TARGET_Z` and `LENS` frame a close-up, e.g. `TARGET_Z=3.6 LENS=130` on the knight's helm at `CAMSCALE=0.5`) |
 
 The regenerate commands are in CLAUDE.md.
 
@@ -41,6 +41,10 @@ The regenerate commands are in CLAUDE.md.
     handles then give it speed, which skews the segment the same way, so `strike()` flattens the hit
     key's handles.
   - A key's interpolation shapes the segment *after* it, so put easing on the key that starts the move.
+- **Stances:** each character's `BASE` is its ready stance, and every action starts and ends there, so it
+  sets the whole character's attitude: the knight low and guarded, the golem and the Executioner hunched.
+  Changing it moves bones the attack keys don't override, so run the combat test after (every move must
+  still land from 2 m).
 - **Jumps:** the leaps lift the hips (`air_legs`, hips +0.28 m) in the windup; the game moves the knight
   forward with the lunge, not the animation.
 - **Keep gameplay frames as they were (both characters).** Polish keys go outside the live frames and
