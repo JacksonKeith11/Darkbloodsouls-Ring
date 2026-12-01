@@ -78,6 +78,18 @@ func stop() -> void:
 	play(&"")
 
 
+## Quitting: stop and drop everything, so no stream is still playing (and held) when the engine shuts
+## down ("resources still in use at exit", which fails the release build's smoke check).
+func _exit_tree() -> void:
+	for c in get_children():
+		if c is AudioStreamPlayer:
+			c.stop()
+			c.stream = null
+	_base = null
+	_layer = null
+	_streams.clear()
+
+
 func _player(stem: StringName, target_db: float) -> AudioStreamPlayer:
 	if not _streams.has(stem):
 		return null
@@ -86,7 +98,10 @@ func _player(stem: StringName, target_db: float) -> AudioStreamPlayer:
 	p.bus = BUS
 	p.volume_db = SILENT_DB
 	add_child(p)
-	p.play()
+	# headless (tests, the release smoke check) has no audio device: keep the state, skip the playing,
+	# which would otherwise still be holding the stream when the engine quits and fail those checks
+	if DisplayServer.get_name() != "headless":
+		p.play()
 	create_tween().tween_property(p, "volume_db", target_db, FADE)
 	return p
 

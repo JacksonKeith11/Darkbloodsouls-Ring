@@ -81,12 +81,16 @@ jobs:
         run: |
           if [ "$RUN_TESTS" = "true" ]; then tools/build-release.sh "$VERSION"; else tools/build-release.sh "$VERSION" --skip-tests; fi
           echo "ZIP=build/release/DarkbloodsoulsRing-Windows-v$VERSION.zip" >> "$GITHUB_ENV"
+          echo "PCK=build/release/DarkbloodsoulsRing-v$VERSION.pck" >> "$GITHUB_ENV"
 
       - name: Keep the build with the run
         uses: actions/upload-artifact@v4
         with:
           name: DarkbloodsoulsRing-Windows-v${{ env.VERSION }}
-          path: ${{ env.ZIP }}
+          path: |
+            ${{ env.ZIP }}
+            ${{ env.PCK }}
+            build/release/update.json
           compression-level: 0
 
       - name: Publish the release
@@ -101,5 +105,6 @@ jobs:
           } > /tmp/notes.md
           flags=()
           if [ "$DRAFT" = "true" ]; then flags+=(--draft); fi
-          gh release create "v$VERSION" "$ZIP" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          # the zip for new players; the pack and update.json for the game's own updater
+          gh release create "v$VERSION" "$ZIP" "$PCK" build/release/update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "v$VERSION" --notes-file /tmp/notes.md --generate-notes "${flags[@]}"

@@ -34,6 +34,9 @@ var _history: Array[StringName] = []
 var _loadout_buttons: Array[Button] = []
 var _boss_buttons: Array[Button] = []
 var _notice: Label
+## The title screen's version line and its update button (driven by the Updater autoload).
+var _version_label: Label
+var _update_button: Button
 var _name_edit: LineEdit
 var _address_edit: LineEdit
 var _port_edit: LineEdit
@@ -336,7 +339,46 @@ func _build_title() -> void:
 	_button(col, "Quit", func() -> void: get_tree().quit())
 	_notice = _text("", 18, Color(1.0, 0.7, 0.5))
 	col.add_child(_notice)
+	_update_button = _button(col, "", _on_update_pressed)
+	_update_button.visible = false
+	_version_label = _text("", 15)
+	col.add_child(_version_label)
+	Updater.state_changed.connect(_show_update_state)
+	_show_update_state()
 
+
+## The version under the title-screen buttons, and what the updater has found.
+func _show_update_state() -> void:
+	var v: String = Updater.current_version()
+	var here := ("v" + v) if Updater.is_release() else "development build"
+	var newer := "v" + str(Updater.latest.get("version", ""))
+	_update_button.visible = Updater.status in [Updater.Status.AVAILABLE, Updater.Status.NEEDS_DOWNLOAD]
+	match Updater.status:
+		Updater.Status.CHECKING:
+			_version_label.text = here + "  ·  checking for updates..."
+		Updater.Status.UP_TO_DATE:
+			_version_label.text = here + "  ·  up to date"
+		Updater.Status.AVAILABLE:
+			_version_label.text = here + "  ·  %s is out" % newer
+			_update_button.text = "Update to " + newer
+		Updater.Status.NEEDS_DOWNLOAD:
+			_version_label.text = here + "  ·  %s needs a fresh download (a new engine)" % newer
+			_update_button.text = "Get " + newer
+		Updater.Status.DOWNLOADING:
+			_version_label.text = "Downloading %s...  %d%%" % [newer, roundi(Updater.progress * 100.0)]
+		Updater.Status.RESTARTING:
+			_version_label.text = "Restarting on %s..." % newer
+		Updater.Status.FAILED:
+			_version_label.text = here + "  ·  " + Updater.message
+		_:
+			_version_label.text = here
+
+
+func _on_update_pressed() -> void:
+	if Updater.status == Updater.Status.NEEDS_DOWNLOAD:
+		Updater.open_releases_page()
+	else:
+		Updater.download()
 
 func _build_loadout() -> void:
 	var col := _screen(&"loadout", 0.78)
@@ -457,6 +499,7 @@ func _build_settings() -> void:
 	_slider(grid, "Effects volume", "sfx_volume", 0.0, 1.0, 0.02)
 	_slider(grid, "Music volume", "music_volume", 0.0, 1.0, 0.02)
 	_check(grid, "Fullscreen", "fullscreen")
+	_check(grid, "Check for updates", "check_updates")
 	_button(col, "Back", back, 560)
 
 

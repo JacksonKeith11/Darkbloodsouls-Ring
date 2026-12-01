@@ -77,6 +77,8 @@ lobby screens in `scripts/menus.gd`, and `tests/net_test.gd` with `tools/net-tes
       `net_event` (`&"mark"`, the knight's node name or `""`), which `BossNet` relays with `_event` and
       replicas apply in `apply_net_event()`.
     - Waking, phase two and death go through `BossNet` for every boss.
+    - Versions: a client's hello carries its version (`Updater.current_version()`); the host refuses one on
+      another release. Development builds have no version and never refuse each other.
     - The mode: the host's `Net.mode` (set in the lobby with `set_mode()`) travels with the roster
       (`_set_roster(roster, boss, mode)`) and the start (`_start(boss, mode)` sets `Game.mode`), so every
       machine applies it. The boss rush is offline only (`main.gd` clears `Game.rush` when `Net.active`).

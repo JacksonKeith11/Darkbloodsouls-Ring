@@ -45,6 +45,7 @@ var _boss_home := Vector3.ZERO
 func _ready() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+	Updater.confirm_started()  # running on a downloaded update, and it got this far: keep it
 	if Net.active:
 		Game.rush = false  # the rush is offline only
 	if Game.rush:

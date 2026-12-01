@@ -233,15 +233,20 @@ func _on_connected() -> void:
 	if _greeted:
 		return
 	_greeted = true
-	_hello.rpc_id(1, my_name, Game.weapon_index)
+	_hello.rpc_id(1, my_name, Game.weapon_index, Updater.current_version())
 
 
 ## (Host) a new peer says hello: give it a slot, or turn it away.
 @rpc("any_peer", "reliable")
-func _hello(peer_name: String, weapon: int) -> void:
+func _hello(peer_name: String, weapon: int, version: String) -> void:
 	if not is_host():
 		return
 	var id := multiplayer.get_remote_sender_id()
+	var mine: String = Updater.current_version()
+	if mine != version and mine != "" and version != "":
+		# different releases would disagree about moves, bosses and messages
+		_refused.rpc_id(id, "The host is on v%s and you're on v%s: update so you match." % [mine, version])
+		return
 	if in_fight or roster.size() >= MAX_KNIGHTS:
 		_refused.rpc_id(id, "The fight has already started." if in_fight else "The session is full.")
 		return

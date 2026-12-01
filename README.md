@@ -21,6 +21,10 @@ Working on it with Claude Code? See [CLAUDE.md](CLAUDE.md) for the workflow and 
 `DarkbloodsoulsRing.exe`. It's a single file with the game packed inside. Windows SmartScreen may warn that
 it's from an unknown publisher (the build isn't code-signed): choose More info → Run anyway.
 
+**Updates:** the title screen checks for a newer release. When there is one, "Update" downloads it (a few MB),
+checks it and restarts the game on it; no new zip needed. (A release built on a new Godot engine asks for a
+fresh download instead.) Turn it off in Settings → "Check for updates". In co-op, everyone needs the same version.
+
 **From source (any platform):** open `project.godot` in Godot 4.7 (or newer 4.x) and press F5.
 
 From the title screen choose **Fight**, pick a weapon, and the fight starts.
@@ -99,8 +103,8 @@ From the title choose **Online co-op**:
   there goes to the boss select, then the title.
 - **Pause** (Esc / Start, or switching to another window): Resume, Settings, Controls, Restart fight, Quit to title, Quit game.
   It also works on the death and victory screens.
-- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master, effects and music volume (shown as percentages)
-  and fullscreen. They're saved to `user://settings.cfg`.
+- **Settings:** mouse and stick sensitivity, invert Y, camera shake, master, effects and music volume (shown as percentages),
+  fullscreen, and whether to check for updates. They're saved to `user://settings.cfg`.
 - **In the fight:** a press that can't happen flashes the readout that says why: the blood bar for a skill you
   can't afford, the bullets line for an empty or holstered gun, the flask line when it's empty.
 - **Controls:** the full key and button list, on the title and pause menus. It isn't shown during the fight.
@@ -455,6 +459,8 @@ scripts/music.gd        plays the music: crossfades, the phase-two layer (autolo
 assets/music/           the generated music
 tools/net-test.sh       runs the online checks: a real host and clients on this machine (direct, or through a relay), every round at once
 tools/check.sh          every check before a push: the combat test, then the online checks
+tools/update-test.sh    the in-game updater end to end: two packs, a local server, a real update and restart
+scripts/updater.gd      in-game updates: checks the latest release, downloads the pack, restarts on it (autoload "Updater")
 tools/build-release.sh  builds the Windows release zip (test, export, check, zip); tools/fetch-templates.py gets the export templates
 .github/workflows/      release.yml: builds and publishes a GitHub release (Actions → Release → Run workflow)
 scripts/relay_peer.gd   the relay transport: Godot's multiplayer over a WebSocket to the relay on the website
@@ -470,7 +476,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 236 checks in about 25 seconds (`tools/check.sh` runs it and then the online checks, about 45 seconds) (add `-- hunter`, `-- executioner`, `-- clockwork` or `-- modes` to run only those, in about a minute):
+The test runs 241 checks in about 25 seconds (`tools/check.sh` runs it and then the online checks, about 45 seconds) (add `-- hunter`, `-- executioner`, `-- clockwork` or `-- modes` to run only those, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Movesets:** the cleaver's chain running to its finisher, the heavy follow-up, a light after a heavy carrying on
@@ -489,6 +495,9 @@ The test runs 236 checks in about 25 seconds (`tools/check.sh` runs it and then 
 - **Feedback:** refused presses reporting what's missing (blood, a holstered gun, an empty flask), and the weapon
   hitbox's sweep step and debug box matching every form.
 - **Targeting:** soft-lock turning an attack, and switching between two locked targets.
+- **Updater:** version comparison, which manifests it trusts, which downloaded pack it starts on (and skipping one
+  that never confirmed), the checksum, and staying off in development. `tools/update-test.sh` runs a real update
+  end to end against a local server (about 20 seconds).
 - **Hit reactions:** a light blow shoving the golem, a heavy one flinching it the right way and not again within the
   cooldown, a heavy one mid-attack only jolting it, and the Clockwork Knight flinching with its guard down from a key
   strike but not from a blocked one.

@@ -48,6 +48,9 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
 
 ## Menus
 
+- **The title's version line** shows this build's version and the updater's news (checking, up to date, a
+  newer version with an "Update" button, a download's progress); `_show_update_state()` follows
+  `Updater.state_changed`.
 - **Look:** each screen fades in as it opens (`show_screen`), and every screen title has a gold rule with a
   diamond under it (`_divider()`).
 

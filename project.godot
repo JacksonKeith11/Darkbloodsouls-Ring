@@ -17,6 +17,7 @@ Sfx="*res://scripts/sfx.gd"
 Music="*res://scripts/music.gd"
 Game="*res://scripts/game.gd"
 Net="*res://scripts/net.gd"
+Updater="*res://scripts/updater.gd"
 
 [display]
 

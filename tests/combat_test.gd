@@ -30,6 +30,11 @@ func _ready() -> void:
 		print("RESULT: %d failure(s)" % failures)
 		get_tree().quit(failures)
 		return
+	if "updater" in OS.get_cmdline_user_args():
+		await _updater_checks()
+		print("RESULT: %d failure(s)" % failures)
+		get_tree().quit(failures)
+		return
 	if "modes" in OS.get_cmdline_user_args():
 		await _mode_checks()
 		print("RESULT: %d failure(s)" % failures)
@@ -1014,6 +1019,7 @@ func _ready() -> void:
 	await _executioner_checks()
 	await _clockwork_checks()
 	await _mode_checks()
+	await _updater_checks()
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)
@@ -1217,6 +1223,48 @@ func _clockwork_checks() -> void:
 	cw_main.queue_free()
 	await _frames(3)
 	Game.boss_id = &"golem"
+
+
+# ------------------------------------------------------------------ the in-game updater
+
+func _updater_checks() -> void:
+	var U = Updater
+	_check(U.is_newer("0.3.0", "0.2.9") and U.is_newer("0.10.0", "0.9.9") and U.is_newer("v1.0.0", "0.9.0")
+			and not U.is_newer("0.2.0", "0.2.0") and not U.is_newer("0.1.0", "0.2.0") and not U.is_newer("0.3.0", "")
+			and not U.is_newer("dev", "0.1.0"),
+		"the updater compares versions number by number (0.10.0 beats 0.9.9), and ignores a build with none")
+	var good := {"version": "0.4.0", "pck": "DarkbloodsoulsRing-v0.4.0.pck", "sha256": "a".repeat(64), "engine": "4.7.2"}
+	var sneaky := good.duplicate()
+	sneaky.pck = "../../evil.pck"
+	var bad_hash := good.duplicate()
+	bad_hash.sha256 = "abc"
+	_check(U.valid_manifest(good) and not U.valid_manifest(sneaky) and not U.valid_manifest(bad_hash)
+			and not U.valid_manifest("nope") and not U.valid_manifest({"version": "0.4.0"}),
+		"it only trusts a complete manifest, with a plain pack file name and a full SHA-256")
+	# which downloaded pack to start on
+	var dir := "user://updater_check"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var pck := dir + "/game.pck"
+	var f := FileAccess.open(pck, FileAccess.WRITE)
+	f.store_string("abc")
+	f.close()
+	var st := ConfigFile.new()
+	st.set_value("pack", "file", pck)
+	st.set_value("pack", "version", "0.4.0")
+	var fresh: String = U.pack_to_start(st, "0.3.0")
+	st.set_value("pack", "tried", "0.4.0")
+	var failed: String = U.pack_to_start(st, "0.3.0")
+	st.set_value("pack", "ok", "0.4.0")
+	var confirmed: String = U.pack_to_start(st, "0.3.0")
+	var older: String = U.pack_to_start(st, "0.5.0")
+	_check(fresh == pck and failed == "" and confirmed == pck and older == "",
+		"a newer pack is started; one that was tried and never confirmed is skipped; a newer exe ignores an older pack")
+	_check(U.file_sha256(pck) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+		"it checks a download's SHA-256")
+	DirAccess.remove_absolute(pck)
+	DirAccess.remove_absolute(dir)
+	_check(U.status == U.Status.OFF and not U.checks_allowed() and U.engine_version() == "4.7.2",
+		"in development and in tests it never checks (status OFF), and knows its engine (%s)" % U.engine_version())
 
 
 # ------------------------------------------------------------------ fight modes and the boss rush

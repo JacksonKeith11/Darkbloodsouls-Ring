@@ -2,10 +2,11 @@
 
 | File | Runs | What it does |
 |---|---|---|
-| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 236 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
+| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 241 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
 | `tests/shots.tscn` | needs a display (see below) | the menus (title, settings, controls, boss select, loadout, pause), trails, the whip, hit sparks, strafing, rally, the critical hit, and the HUD's quick items (part used, and holstered); about 4.5 minutes |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |
+| `tools/update-test.sh` | `tools/update-test.sh` | the in-game updater end to end against a local web server (see [release.md](release.md)); about 20 s |
 | `tools/check.sh` | `tools/check.sh [--relay]` | everything before a push: the combat test, then the online checks; about 45 s |
 | `tools/net-test.sh` (runs `tests/net_test.tscn` and `tests/net_three.tscn`) | `tools/net-test.sh [--relay] [golem\|hunter\|executioner\|clockwork]` | the online checks: a real host and clients over localhost, direct or through a relay (see [online.md](online.md)); every round at once, each on its own port (`DBR_PORT`) and room-code file, about 20 s |
 | `tests/hunter_shots.tscn` | needs a display | the boss select, and the Fallen Hunter: title card, swing, parry tell, kneel, frenzy, fight, low health |

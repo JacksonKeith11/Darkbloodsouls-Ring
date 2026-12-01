@@ -17,6 +17,7 @@ const DEFAULTS := {
 	"music_volume": 0.6,        # 0..1
 	"fullscreen": false,
 	"camera_shake": 1.0,        # multiplier
+	"check_updates": true,      # the title screen asks GitHub for a newer version (updater.gd)
 }
 
 var settings := DEFAULTS.duplicate()

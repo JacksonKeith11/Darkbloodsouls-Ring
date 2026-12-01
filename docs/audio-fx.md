@@ -38,6 +38,9 @@
   wakes; its theme from `awakened` (with the layer already in if it wakes in phase two, as in Nightmare);
   the layer on `phase_changed(2)`; a fade when the fight ends. Hooked up in `main.gd` (`_bind_music()`),
   including each boss of a rush.
+- **Headless, it doesn't play:** `Music` keeps its state (the track, the layer) but skips `play()` when
+  headless. A stream still playing when the engine quits is "still in use at exit", and the release build's
+  smoke check fails on that line. `_exit_tree()` also stops and drops everything.
 - **You can't hear it here:** check a change with `ffmpeg -i x.wav -lavfi showspectrumpic=s=900x260:fscale=log x.png`
   (look for the four chord blocks and the rhythm), and the levels and loop seam with a few lines of Python.
 
