@@ -1,0 +1,105 @@
+# Builds the Windows game and publishes it as a GitHub release.
+# Run it from the Actions tab (Release → Run workflow) with a version, or push a tag vX.Y.Z.
+# It runs the combat test first, so a failing build never ships. See docs/release.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, like 0.2.0 (tagged v0.2.0 on the commit you run it from)"
+        required: true
+      notes:
+        description: "What's new (optional; goes above the standard notes)"
+        required: false
+        default: ""
+      run_tests:
+        description: "Run the combat test before building"
+        type: boolean
+        default: true
+      draft:
+        description: "Make a draft release (publish it by hand)"
+        type: boolean
+        default: false
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT" = "push" ]; then v="${GITHUB_REF_NAME#v}"; else v="${INPUT_VERSION#v}"; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version must look like 1.2.3, not '$v'"; exit 1; }
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::v$v is already released. Pick a new version."; exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Cache Godot and its export templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-windows-templates
+
+      - name: Install Godot
+        run: |
+          if [ ! -x ~/godot/godot ]; then
+            mkdir -p ~/godot
+            curl -fsSL --retry 4 -o /tmp/godot.zip \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+            unzip -q /tmp/godot.zip -d ~/godot
+            mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          fi
+          sudo ln -sf ~/godot/godot /usr/local/bin/godot
+          python3 tools/fetch-templates.py "$GODOT_VERSION"
+          godot --version
+
+      - name: Test, export and zip
+        env:
+          RUN_TESTS: ${{ github.event_name == 'push' || inputs.run_tests }}
+        run: |
+          if [ "$RUN_TESTS" = "true" ]; then tools/build-release.sh "$VERSION"; else tools/build-release.sh "$VERSION" --skip-tests; fi
+          echo "ZIP=build/release/DarkbloodsoulsRing-Windows-v$VERSION.zip" >> "$GITHUB_ENV"
+
+      - name: Keep the build with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: DarkbloodsoulsRing-Windows-v${{ env.VERSION }}
+          path: ${{ env.ZIP }}
+          compression-level: 0
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          {
+            if [ -n "$NOTES" ]; then printf '%s\n\n' "$NOTES"; fi
+            cat .github/release-notes.md
+          } > /tmp/notes.md
+          flags=()
+          if [ "$DRAFT" = "true" ]; then flags+=(--draft); fi
+          gh release create "v$VERSION" "$ZIP" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "v$VERSION" --notes-file /tmp/notes.md --generate-notes "${flags[@]}"

@@ -30,6 +30,10 @@ into the exe, tests, tools and asset sources left out). In the editor use Projec
 4.7.2 export templates installed first (the editor offers to download them). `build/` is gitignored:
 builds go on GitHub releases, not in git.
 
+**Releasing:** on GitHub, Actions → **Release** → Run workflow, with a version such as `0.2.0`. It runs the
+combat test, builds the Windows zip and publishes it as release `v0.2.0` (about 10 minutes). Locally,
+`tools/build-release.sh 0.2.0` makes the same zip. See `docs/release.md`.
+
 ## Online co-op
 
 From the title choose **Online co-op**:
@@ -363,6 +367,8 @@ assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, s
 assets/sfx/             the generated sound effects
 tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
 tools/net-test.sh       runs the online checks: a real host and clients on this machine (direct, or through a relay)
+tools/build-release.sh  builds the Windows release zip (test, export, check, zip); tools/fetch-templates.py gets the export templates
+.github/workflows/      release.yml: builds and publishes a GitHub release (Actions → Release → Run workflow)
 scripts/relay_peer.gd   the relay transport: Godot's multiplayer over a WebSocket to the relay on the website
 tests/                  headless combat test and screenshot scripts
 docs/                   one doc per area (how it works, directives, gotchas), for working on the code
