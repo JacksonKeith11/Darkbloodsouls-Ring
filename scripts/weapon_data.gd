@@ -5,13 +5,23 @@ extends RefCounted
 ##
 ## A form: name, two_handed (picks the two-handed idle/run), mesh (node in
 ## assets/weapons/weapons.glb), hitbox [centre along the weapon, length, width] in metres,
-## rally (multiplier on health regained per hit), light (the combo, cycled through),
-## heavy (chargeable), transform_attack (the swing used when you transform *into* this
-## form mid-combo).
+## rally (multiplier on health regained per hit), and its moveset, built the way the souls games
+## build theirs:
+##   light: the combo chain, three to five swings that build to a finisher (more damage, poise and
+##     commitment); pressing on past the finisher starts the chain again
+##   heavy: two chargeable heavies; a second heavy press during the first follows up with the other
+##   transform_attack: the swing used when you transform *into* this form mid-combo
+##   roll_attack: attacking out of a roll or a quickstep
+##   backstep_attack: attacking out of a backstep (usually a lunging thrust)
+##   sprint_attack: attacking (light or heavy) while sprinting (a leap)
+## After a heavy, a transform attack or any of the dodge and sprint attacks, a light press carries
+## on into the chain's second swing, so moves flow into each other.
 ##
 ## A move: anim, windup / active / recovery (seconds), damage, poise (poise damage),
-## lunge (forward speed at the start), cost (stamina). Optional: charge (seconds of extra
-## hold on the heavy, for up to +50%).
+## lunge (forward speed, peaking as the windup ends), cost (stamina). Optional: charge (seconds of
+## extra hold on a heavy, for up to +50%); armor (1: hits that would only flinch you don't
+## interrupt it during its windup and live frames; knockdowns still do); plant (how much of the
+## lunge is felt at the start: low plants the feet, high carries a dodge's or sprint's momentum).
 
 ## Display order on the loadout screen.
 const ORDER: Array[StringName] = [&"saw_cleaver", &"holy_sword", &"threaded_cane", &"hunter_axe"]
@@ -50,6 +60,15 @@ const ANIM_MARKS := {
 	&"TwoH_Sweep": [0.267, 0.4, 0.867],
 	&"TwoH_Heavy": [0.533, 0.7, 1.333],
 	&"Spin": [0.2, 0.667, 1.0],
+	&"Light3": [0.267, 0.4, 0.933],
+	&"Heavy2": [0.4, 0.533, 1.133],
+	&"RollSlash": [0.167, 0.3, 0.8],
+	&"Leap": [0.333, 0.467, 1.067],
+	&"TwoH_Overhead": [0.3, 0.433, 1.0],
+	&"TwoH_Heavy2": [0.467, 0.633, 1.267],
+	&"TwoH_Rising": [0.2, 0.333, 0.9],
+	&"TwoH_Leap": [0.367, 0.5, 1.2],
+	&"TwoH_Thrust": [0.233, 0.367, 0.833],
 	&"Transform": [0.267, 0.3, 0.5],
 	&"Shoot": [0.167, 0.2, 0.6],
 	&"Frenzy": [0.4, 0.5, 1.2],  # the Fallen Hunter's phase-two roar
@@ -62,62 +81,171 @@ static func move(anim: StringName, windup: float, active: float, recovery: float
 		"poise": poise, "lunge": lunge, "cost": cost, "charge": charge}
 
 
+## A copy of a move with extra fields (armor, plant).
+static func with_extra(m: Dictionary, extra: Dictionary) -> Dictionary:
+	var out := m.duplicate()
+	out.merge(extra, true)
+	return out
+
+
+## Hyper armour: shrugs off flinching hits while it winds up and swings.
+static func armored(m: Dictionary) -> Dictionary:
+	return with_extra(m, {"armor": 1})
+
+
+## Out of a roll, backstep or sprint: carries the momentum instead of planting.
+static func carried(m: Dictionary) -> Dictionary:
+	return with_extra(m, {"plant": 0.8})
+
+
 static var FORMS := {
+	# quick, short and cheap; the best rally. A four-swing chain ending in an overhead chop
 	&"cleaver": {
 		"name": "Saw Cleaver", "two_handed": false, "mesh": "cleaver",
 		"hitbox": [0.4, 0.62, 0.18], "rally": 1.3,
-		"light": [move(&"Light2", 0.20, 0.10, 0.38, 32, 10, 2.2, 12), move(&"Light1", 0.22, 0.10, 0.40, 34, 10, 2.2, 12)],
-		"heavy": move(&"Heavy", 0.42, 0.16, 0.50, 72, 34, 1.6, 24, 0.6),
+		"light": [
+			move(&"Light2", 0.20, 0.10, 0.38, 32, 10, 2.2, 12),
+			move(&"Light1", 0.20, 0.10, 0.38, 34, 10, 2.0, 12),
+			move(&"Light2", 0.18, 0.10, 0.38, 34, 10, 2.0, 12),
+			move(&"Light3", 0.28, 0.12, 0.50, 46, 22, 2.6, 16),
+		],
+		"heavy": [
+			armored(move(&"Heavy", 0.42, 0.16, 0.50, 72, 34, 1.6, 24, 0.6)),
+			armored(move(&"Heavy2", 0.36, 0.14, 0.50, 66, 30, 2.0, 22, 0.5)),
+		],
 		"transform_attack": move(&"Light1", 0.24, 0.12, 0.44, 40, 18, 2.0, 14),
+		"roll_attack": carried(move(&"RollSlash", 0.16, 0.10, 0.42, 36, 12, 3.0, 14)),
+		"backstep_attack": carried(move(&"Thrust", 0.20, 0.10, 0.44, 38, 12, 5.0, 14)),
+		"sprint_attack": carried(armored(move(&"Leap", 0.32, 0.12, 0.55, 55, 26, 5.5, 20))),
 	},
+	# the saw unfolded: wide two-handed sweeps, a three-swing chain ending overhead
 	&"cleaver_ext": {
 		"name": "Saw Cleaver (extended)", "two_handed": true, "mesh": "cleaver_ext",
 		"hitbox": [0.95, 1.2, 0.2], "rally": 1.3,
-		"light": [move(&"TwoH_Sweep", 0.32, 0.14, 0.52, 46, 18, 2.4, 18), move(&"TwoH_Slash", 0.30, 0.14, 0.52, 50, 18, 2.4, 18)],
-		"heavy": move(&"TwoH_Heavy", 0.52, 0.17, 0.65, 98, 48, 1.6, 30, 0.6),
+		"light": [
+			move(&"TwoH_Sweep", 0.32, 0.14, 0.52, 46, 18, 2.4, 18),
+			move(&"TwoH_Slash", 0.30, 0.14, 0.52, 50, 18, 2.2, 18),
+			armored(move(&"TwoH_Overhead", 0.36, 0.14, 0.60, 64, 30, 2.6, 22)),
+		],
+		"heavy": [
+			armored(move(&"TwoH_Heavy", 0.52, 0.17, 0.65, 98, 48, 1.6, 30, 0.6)),
+			armored(move(&"TwoH_Heavy2", 0.46, 0.17, 0.60, 90, 44, 2.0, 28, 0.5)),
+		],
 		"transform_attack": move(&"TwoH_Sweep", 0.26, 0.14, 0.50, 55, 24, 2.6, 18),
+		"roll_attack": carried(move(&"TwoH_Rising", 0.22, 0.13, 0.50, 48, 18, 3.0, 18)),
+		"backstep_attack": carried(move(&"TwoH_Thrust", 0.24, 0.13, 0.50, 50, 18, 5.0, 18)),
+		"sprint_attack": carried(armored(move(&"TwoH_Leap", 0.38, 0.15, 0.62, 72, 36, 5.5, 24))),
 	},
+	# a thrusting longsword: reach and long lunges, four swings ending in an overhead
 	&"sword": {
 		"name": "Holy Moonsword", "two_handed": false, "mesh": "sword",
 		"hitbox": [0.55, 0.95, 0.14], "rally": 1.0,
-		"light": [move(&"Thrust", 0.25, 0.12, 0.44, 38, 12, 2.8, 14), move(&"Light2", 0.22, 0.12, 0.46, 42, 14, 2.4, 14)],
-		"heavy": move(&"Heavy", 0.45, 0.16, 0.55, 80, 36, 1.6, 26, 0.6),
+		"light": [
+			move(&"Thrust", 0.25, 0.12, 0.44, 38, 12, 2.8, 14),
+			move(&"Light2", 0.22, 0.12, 0.46, 42, 14, 2.4, 14),
+			move(&"Thrust", 0.22, 0.12, 0.44, 40, 12, 2.8, 14),
+			move(&"Light3", 0.30, 0.12, 0.52, 52, 24, 2.6, 18),
+		],
+		"heavy": [
+			armored(move(&"Heavy", 0.45, 0.16, 0.55, 80, 36, 1.6, 26, 0.6)),
+			armored(move(&"Heavy2", 0.40, 0.15, 0.52, 74, 32, 2.0, 24, 0.5)),
+		],
 		"transform_attack": move(&"Thrust", 0.22, 0.12, 0.44, 48, 16, 3.2, 16),
+		"roll_attack": carried(move(&"RollSlash", 0.18, 0.11, 0.44, 40, 14, 3.0, 14)),
+		"backstep_attack": carried(move(&"Thrust", 0.20, 0.12, 0.46, 46, 16, 6.0, 16)),
+		"sprint_attack": carried(armored(move(&"Leap", 0.34, 0.12, 0.56, 60, 28, 5.5, 22))),
 	},
+	# the greatsword: slow, everything armoured, the poise breaker
 	&"greatsword": {
 		"name": "Holy Moonsword (sheathed)", "two_handed": true, "mesh": "greatsword",
 		"hitbox": [0.95, 1.7, 0.26], "rally": 0.9,
-		"light": [move(&"TwoH_Slash", 0.38, 0.16, 0.62, 62, 24, 2.2, 22), move(&"TwoH_Sweep", 0.36, 0.16, 0.62, 66, 26, 2.2, 22)],
-		"heavy": move(&"TwoH_Heavy", 0.60, 0.18, 0.70, 125, 60, 1.4, 34, 0.6),
-		"transform_attack": move(&"TwoH_Heavy", 0.44, 0.18, 0.64, 95, 50, 1.8, 26),
+		"light": [
+			armored(move(&"TwoH_Slash", 0.38, 0.16, 0.62, 62, 24, 2.2, 22)),
+			armored(move(&"TwoH_Sweep", 0.36, 0.16, 0.62, 66, 26, 2.2, 22)),
+			armored(move(&"TwoH_Overhead", 0.44, 0.16, 0.70, 84, 40, 2.4, 26)),
+		],
+		"heavy": [
+			armored(move(&"TwoH_Heavy", 0.60, 0.18, 0.70, 125, 60, 1.4, 34, 0.6)),
+			armored(move(&"TwoH_Heavy2", 0.54, 0.18, 0.68, 115, 55, 1.8, 32, 0.5)),
+		],
+		"transform_attack": armored(move(&"TwoH_Heavy", 0.44, 0.18, 0.64, 95, 50, 1.8, 26)),
+		"roll_attack": carried(armored(move(&"TwoH_Rising", 0.28, 0.15, 0.56, 62, 26, 3.0, 22))),
+		"backstep_attack": carried(move(&"TwoH_Thrust", 0.28, 0.14, 0.56, 64, 26, 5.0, 22)),
+		"sprint_attack": carried(armored(move(&"TwoH_Leap", 0.42, 0.16, 0.68, 92, 46, 5.5, 28))),
 	},
+	# quick and light, low poise damage: a five-swing chain of thrusts and flicks
 	&"cane": {
 		"name": "Threaded Cane", "two_handed": false, "mesh": "cane",
 		"hitbox": [0.45, 0.95, 0.1], "rally": 1.0,
-		"light": [move(&"Thrust", 0.18, 0.10, 0.36, 28, 6, 2.6, 10), move(&"Light2", 0.17, 0.10, 0.36, 30, 6, 2.2, 10)],
-		"heavy": move(&"Light1", 0.38, 0.14, 0.45, 60, 20, 1.8, 20, 0.6),
+		"light": [
+			move(&"Thrust", 0.18, 0.10, 0.36, 28, 6, 2.6, 10),
+			move(&"Light2", 0.17, 0.10, 0.36, 30, 6, 2.2, 10),
+			move(&"Light1", 0.17, 0.10, 0.36, 30, 6, 2.0, 10),
+			move(&"Thrust", 0.16, 0.10, 0.36, 30, 6, 2.6, 10),
+			move(&"Light3", 0.24, 0.11, 0.46, 38, 12, 2.4, 14),
+		],
+		"heavy": [
+			move(&"Heavy", 0.38, 0.14, 0.45, 60, 20, 1.8, 20, 0.6),
+			move(&"Heavy2", 0.34, 0.13, 0.45, 56, 18, 2.0, 18, 0.5),
+		],
 		"transform_attack": move(&"Thrust", 0.20, 0.10, 0.38, 36, 10, 3.0, 12),
+		"roll_attack": carried(move(&"RollSlash", 0.15, 0.10, 0.40, 32, 8, 3.0, 12)),
+		"backstep_attack": carried(move(&"Thrust", 0.18, 0.10, 0.40, 34, 8, 5.5, 12)),
+		"sprint_attack": carried(move(&"Leap", 0.30, 0.11, 0.50, 46, 16, 5.5, 18)),
 	},
+	# the whip: enormous reach, two lashes and a spin
 	&"whip": {
 		"name": "Threaded Cane (whip)", "two_handed": false, "mesh": "whip",
 		"hitbox": [1.55, 2.8, 0.28], "rally": 1.1,
-		"light": [move(&"Lash", 0.28, 0.20, 0.48, 34, 6, 1.6, 16), move(&"Lash", 0.26, 0.20, 0.48, 34, 6, 1.6, 16)],
-		"heavy": move(&"Spin", 0.30, 0.47, 0.40, 50, 16, 0.4, 26, 0.6),
+		"light": [
+			move(&"Lash", 0.28, 0.20, 0.48, 34, 6, 1.6, 16),
+			move(&"Lash", 0.26, 0.20, 0.48, 34, 6, 1.6, 16),
+			move(&"Spin", 0.26, 0.47, 0.40, 42, 12, 0.4, 20),
+		],
+		"heavy": [
+			move(&"Spin", 0.30, 0.47, 0.40, 50, 16, 0.4, 26, 0.6),
+			move(&"Spin", 0.26, 0.47, 0.40, 46, 14, 0.4, 24, 0.5),
+		],
 		"transform_attack": move(&"Lash", 0.24, 0.20, 0.46, 42, 10, 1.2, 16),
+		"roll_attack": carried(move(&"Lash", 0.22, 0.20, 0.46, 36, 8, 2.0, 16)),
+		"backstep_attack": carried(move(&"Lash", 0.22, 0.20, 0.46, 36, 8, 2.4, 16)),
+		"sprint_attack": carried(move(&"Lash", 0.30, 0.20, 0.52, 46, 14, 4.0, 18)),
 	},
+	# the hand axe: hard, deliberate chops, three swings ending overhead
 	&"axe": {
 		"name": "Hunter Axe", "two_handed": false, "mesh": "axe",
 		"hitbox": [0.32, 0.56, 0.3], "rally": 1.0,
-		"light": [move(&"Light2", 0.24, 0.12, 0.44, 42, 14, 2.2, 14), move(&"Light1", 0.26, 0.12, 0.44, 46, 16, 2.2, 14)],
-		"heavy": move(&"Heavy", 0.48, 0.16, 0.55, 86, 40, 1.6, 26, 0.6),
+		"light": [
+			move(&"Light2", 0.24, 0.12, 0.44, 42, 14, 2.2, 14),
+			move(&"Light1", 0.26, 0.12, 0.44, 46, 16, 2.2, 14),
+			move(&"Light3", 0.32, 0.12, 0.56, 58, 26, 2.6, 18),
+		],
+		"heavy": [
+			armored(move(&"Heavy", 0.48, 0.16, 0.55, 86, 40, 1.6, 26, 0.6)),
+			armored(move(&"Heavy2", 0.42, 0.15, 0.55, 80, 36, 2.0, 24, 0.5)),
+		],
 		"transform_attack": move(&"Light1", 0.24, 0.12, 0.44, 50, 20, 2.0, 16),
+		"roll_attack": carried(move(&"RollSlash", 0.18, 0.11, 0.46, 44, 16, 3.0, 16)),
+		"backstep_attack": carried(move(&"Light2", 0.22, 0.12, 0.46, 44, 16, 4.5, 16)),
+		"sprint_attack": carried(armored(move(&"Leap", 0.34, 0.12, 0.58, 64, 30, 5.5, 22))),
 	},
+	# the poleaxe: sweeping two-handed arcs, and heavies that spin and spin again
 	&"poleaxe": {
 		"name": "Hunter Axe (poleaxe)", "two_handed": true, "mesh": "poleaxe",
 		"hitbox": [1.05, 1.0, 0.34], "rally": 1.0,
-		"light": [move(&"TwoH_Sweep", 0.36, 0.15, 0.56, 56, 20, 2.0, 20), move(&"TwoH_Slash", 0.36, 0.15, 0.56, 58, 22, 2.0, 20)],
-		"heavy": move(&"Spin", 0.32, 0.47, 0.45, 100, 50, 0.4, 32, 0.6),
+		"light": [
+			move(&"TwoH_Sweep", 0.36, 0.15, 0.56, 56, 20, 2.0, 20),
+			move(&"TwoH_Slash", 0.36, 0.15, 0.56, 58, 22, 2.0, 20),
+			armored(move(&"TwoH_Overhead", 0.40, 0.15, 0.64, 72, 34, 2.4, 24)),
+		],
+		"heavy": [
+			armored(move(&"Spin", 0.32, 0.47, 0.45, 100, 50, 0.4, 32, 0.6)),
+			armored(move(&"Spin", 0.28, 0.47, 0.45, 90, 44, 0.4, 30, 0.5)),
+		],
 		"transform_attack": move(&"TwoH_Sweep", 0.30, 0.15, 0.54, 62, 26, 2.2, 20),
+		"roll_attack": carried(move(&"TwoH_Rising", 0.24, 0.14, 0.52, 54, 20, 3.0, 20)),
+		"backstep_attack": carried(move(&"TwoH_Thrust", 0.26, 0.14, 0.52, 56, 20, 5.0, 20)),
+		"sprint_attack": carried(armored(move(&"TwoH_Leap", 0.40, 0.15, 0.64, 80, 40, 5.5, 26))),
 	},
 }
 

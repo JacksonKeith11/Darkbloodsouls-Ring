@@ -37,6 +37,12 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
   camera and distance. `switch_target(±1)` picks the next one left or right on screen.
   Not locked on, attacks and shots soft-lock (`_soft_target`) toward an enemy near where you're
   pushing. Targets need `get_lock_point()` and `is_alive()`.
+- **Hyper armour:** `take_hit()` asks `is_armored_against(stagger)` first. An armoured move takes the damage
+  and rally but keeps swinging (no knockback, turn or stagger); it emits `hurt` with `armored`. See
+  [weapons.md](weapons.md).
+- **Attacks out of movement:** `_try_actions()` runs in the dodge states too, so an attack press in a roll's,
+  quickstep's or backstep's cancel window, or while sprinting, becomes that form's dodge or sprint attack
+  (`_start_dodge_attack()`).
 - **Hit effects:** `_hit_effect(hurt, at, toward, heavy)` plays what a blow, wave or bullet does on
   contact, by the target's `hit_kind`: `&"stone"` throws chips and a stone clack (the golem), `&"metal"`
   throws sparks and a clank (the Executioner), and anything else nothing (a knight plays its own blood

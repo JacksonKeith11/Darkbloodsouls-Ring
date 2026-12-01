@@ -5,7 +5,7 @@ regenerate, and commit the `.glb` with the script change.
 
 | Script | Output | Contents |
 |---|---|---|
-| `assets/knight/source/build_knight.py` | `assets/knight/knight.glb` | rig, bevelled armour (pauldrons, couters, gauntlets, faulds, tassets, knee cops, greaves, sabatons), a crested helm, the cape on three bones, flask; actions Idle, Run, Roll, Backstep, Light1, Light2, Heavy, Drink, Hit, Knockdown, Death, Critical, TwoH_Idle/Run/Slash/Sweep/Heavy, Spin, Lash, Thrust, Transform, Shoot, plus StrafeL/R and QuickstepL/R/B (and TwoH_ versions) from the `strafe()` and `quickstep()` helpers |
+| `assets/knight/source/build_knight.py` | `assets/knight/knight.glb` | rig, bevelled armour (pauldrons, couters, gauntlets, faulds, tassets, knee cops, greaves, sabatons), a crested helm, the cape on three bones, flask; actions Idle, Run, Roll, Backstep, Light1, Light2, Heavy, Drink, Hit, Knockdown, Death, Critical, TwoH_Idle/Run/Slash/Sweep/Heavy, Spin, Lash, Thrust, Transform, Shoot, the moveset actions Light3, Heavy2, RollSlash, Leap, TwoH_Overhead, TwoH_Heavy2, TwoH_Rising, TwoH_Leap, TwoH_Thrust, plus StrafeL/R and QuickstepL/R/B (and TwoH_ versions) from the `strafe()` and `quickstep()` helpers |
 | `assets/golem/source/build_golem.py` | `assets/golem/golem.glb` | chiselled rocks rigidly bound to bones, knuckled fists, a jaw, a back ridge, glowing joint orbs and crystals; actions Idle, Walk, Slam, Sweep, SweepBack, Stagger, Stomp, Charge, Burst, Roar |
 | `assets/executioner/source/build_executioner.py` | `assets/executioner/executioner.glb` | the Hollow Executioner: a cage hood with ember eyes, chains across the chest, an apron, pauldrons, and a crescent axe on its own `axe` bone (child of `hand.R`) with an ember edge; actions Idle, Walk, Overhead, Feint, Sweep, Kick, Stagger, ChainSpin, Roar, Death |
 | `assets/weapons/source/build_weapons.py` | `assets/weapons/weapons.glb` | both forms of every trick weapon plus the pistol, in grip space |
@@ -41,6 +41,8 @@ The regenerate commands are in CLAUDE.md.
     handles then give it speed, which skews the segment the same way, so `strike()` flattens the hit
     key's handles.
   - A key's interpolation shapes the segment *after* it, so put easing on the key that starts the move.
+- **Jumps:** the leaps lift the hips (`air_legs`, hips +0.28 m) in the windup; the game moves the knight
+  forward with the lunge, not the animation.
 - **Keep gameplay frames as they were (both characters).** Polish keys go outside the live frames and
   outside the windows a player punishes.
   - A recovery key on the golem's sweep held its arm somewhere else while the knight counterattacked, and

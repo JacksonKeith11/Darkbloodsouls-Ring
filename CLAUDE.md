@@ -7,9 +7,9 @@ design numbers and the layout; this file covers how to work on it.
 
 ## Workflow
 
-- Work so far has been committed and pushed straight to `main`. There's no CI yet.
+- Work so far has been committed and pushed straight to `main`. There's no CI; releases are built by `.github/workflows/release.yml` (see `docs/release.md`).
 - Run the combat test before every push. It must end `RESULT: 0 failure(s)`:
-  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 5 minutes, 175+ checks; `-- hunter`
+  `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` (about 6 minutes, 190 checks; `-- hunter`
   or `-- executioner` runs only that boss's).
 - Changing anything online (`net.gd`, `knight_net.gd`, `boss_net.gd`, the online parts of the player,
   bosses or main), or adding a move or a boss: also run `tools/net-test.sh` (a real host and clients,

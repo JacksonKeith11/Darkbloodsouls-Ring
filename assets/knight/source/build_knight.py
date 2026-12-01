@@ -693,6 +693,107 @@ strike("Lash", BASE, 7, la_wind, 13, la_hit, 26, follow=0.25)
 # one-handed thrust (windup f7, live to f11, ends f22)
 strike("Thrust", BASE, 7, cr_draw, 11, cr_stab, 22, follow=0.12)
 
+# ================================================================ combo finishers, heavy follow-ups and
+# the attacks out of a roll, a backstep or a sprint (see WeaponData: light chains end on a finisher,
+# a second heavy press follows up, and dodges and sprints have their own attacks)
+crouch_legs = {"hips": {"loc": (0, 0, -0.2)},
+               "thigh.L": {"rot": (-50, -3, 0)}, "shin.L": {"rot": (70, 0, 0)}, "foot.L": {"rot": (-18, 0, 0)},
+               "thigh.R": {"rot": (-10, 3, 0)}, "shin.R": {"rot": (60, 0, 0)}, "foot.R": {"rot": (-40, 0, 0)}}
+air_legs = {"hips": {"loc": (0, 0.0, 0.28)},
+            "thigh.L": {"rot": (-70, -4, 0)}, "shin.L": {"rot": (95, 0, 0)}, "foot.L": {"rot": (-10, 0, 0)},
+            "thigh.R": {"rot": (-25, 4, 0)}, "shin.R": {"rot": (80, 0, 0)}, "foot.R": {"rot": (-20, 0, 0)}}
+slam_legs = {"hips": {"loc": (0, -0.1, -0.3)},
+             "thigh.L": {"rot": (-62, -4, 0)}, "shin.L": {"rot": (78, 0, 0)}, "foot.L": {"rot": (-14, 0, 0)},
+             "thigh.R": {"rot": (32, 4, 0)}, "shin.R": {"rot": (26, 0, 0)}, "foot.R": {"rot": (-55, 0, 0)}}
+
+# light 3, one-handed: an overhead chop that ends the chain (windup f8, live to f12, ends f28)
+l3_up = merge(BASE, {"hips": {"loc": (0, 0.03, 0.0)}, "spine": {"rot": (-8, 0, -4)}, "chest": {"rot": (-16, 0, -8)},
+                     "head": {"rot": (-8, 0, 6)},
+                     "upper_arm.R": {"rot": (-168, 6, 0)}, "forearm.R": {"rot": (-25, 0, 0)}, "hand.R": {"rot": (30, 0, 0)},
+                     "upper_arm.L": {"rot": (-30, -22, 0)}, "forearm.L": {"rot": (-55, 0, 0)}})
+l3_dn = merge(BASE, lunge_legs, {"hips": {"loc": (0, -0.07, -0.18)}, "spine": {"rot": (14, 0, 3)}, "chest": {"rot": (26, 0, 6)},
+                                 "head": {"rot": (-28, 0, -4)},
+                                 "upper_arm.R": {"rot": (-84, 5, 0)}, "forearm.R": {"rot": (-8, 0, 0)}, "hand.R": {"rot": (45, 0, 0)},
+                                 "upper_arm.L": {"rot": (5, -28, 0)}, "forearm.L": {"rot": (-35, 0, 0)}})
+l3_dip = merge(BASE, {"hips": {"loc": (0, 0.02, -0.06)}, "chest": {"rot": (8, 0, 4)},
+                      "upper_arm.R": {"rot": (-60, 8, 0)}, "forearm.R": {"rot": (-85, 0, 0)}})
+strike("Light3", BASE, 8, l3_up, 12, l3_dn, 28, follow=0.15, extra=[(3, l3_dip)])
+
+# heavy 2, one-handed: a wide backhand sweep, left to right (windup f12 = charge hold, live to f16, ends f34)
+h2_wind = merge(BASE, {"hips": {"loc": (0, 0.0, -0.06), "rot": (0, 0, 14)}, "spine": {"rot": (4, 0, 18)},
+                       "chest": {"rot": (2, 0, 50)}, "head": {"rot": (-6, 0, -45)},
+                       "upper_arm.R": {"rot": (-75, -40, 0)}, "forearm.R": {"rot": (-70, 0, 0)}, "hand.R": {"rot": (20, 0, 0)},
+                       "upper_arm.L": {"rot": (-20, -30, 0)}, "forearm.L": {"rot": (-60, 0, 0)}})
+h2_hit = merge(BASE, lunge_legs, {"hips": {"loc": (0, -0.06, -0.14), "rot": (0, 0, -14)}, "spine": {"rot": (8, 0, -18)},
+                                  "chest": {"rot": (8, 0, -50)}, "head": {"rot": (-8, 0, 45)},
+                                  "upper_arm.R": {"rot": (-85, 72, 0)}, "forearm.R": {"rot": (-8, 0, 0)}, "hand.R": {"rot": (20, 0, 0)},
+                                  "upper_arm.L": {"rot": (-30, -15, 0)}, "forearm.L": {"rot": (-50, 0, 0)}})
+h2_dip = merge(BASE, {"hips": {"loc": (0, 0.02, -0.08), "rot": (0, 0, 6)}, "chest": {"rot": (6, 0, 20)},
+                      "upper_arm.R": {"rot": (-45, -15, 0)}, "forearm.R": {"rot": (-85, 0, 0)}})
+strike("Heavy2", BASE, 12, h2_wind, 16, h2_hit, 34, follow=0.15, extra=[(4, h2_dip)])
+
+# out of a roll, one-handed: a rising diagonal slash from a crouch (windup f5, live to f9, ends f24)
+rs_low = merge(BASE, crouch_legs, {"spine": {"rot": (14, 0, -10)}, "chest": {"rot": (20, 0, -30)}, "head": {"rot": (-20, 0, 25)},
+                                   "upper_arm.R": {"rot": (15, 35, 0)}, "forearm.R": {"rot": (-35, 0, 0)}, "hand.R": {"rot": (-30, 0, 0)},
+                                   "upper_arm.L": {"rot": (-35, -20, 0)}, "forearm.L": {"rot": (-45, 0, 0)}})
+rs_high = merge(BASE, lunge_legs, {"spine": {"rot": (-4, 0, 10)}, "chest": {"rot": (-12, 0, 30)}, "head": {"rot": (-2, 0, -20)},
+                                   "upper_arm.R": {"rot": (-140, 10, 0)}, "forearm.R": {"rot": (-20, 0, 0)}, "hand.R": {"rot": (35, 0, 0)},
+                                   "upper_arm.L": {"rot": (10, -30, 0)}, "forearm.L": {"rot": (-30, 0, 0)}})
+strike("RollSlash", BASE, 5, rs_low, 9, rs_high, 24, follow=0.12)
+
+# out of a sprint, one-handed: a leap into an overhead slam (windup f10 in the air, live to f14, ends f32)
+lp_air = merge(BASE, air_legs, {"spine": {"rot": (-10, 0, -4)}, "chest": {"rot": (-20, 0, -8)}, "head": {"rot": (-6, 0, 6)},
+                                "upper_arm.R": {"rot": (-172, 5, 0)}, "forearm.R": {"rot": (-15, 0, 0)}, "hand.R": {"rot": (50, 0, 0)},
+                                "upper_arm.L": {"rot": (-50, -40, 0)}, "forearm.L": {"rot": (-40, 0, 0)}})
+lp_slam = merge(BASE, slam_legs, {"spine": {"rot": (20, 0, 4)}, "chest": {"rot": (36, 0, 8)}, "head": {"rot": (-38, 0, -4)},
+                                  "upper_arm.R": {"rot": (-100, 5, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (70, 0, 0)},
+                                  "upper_arm.L": {"rot": (-20, -35, 0)}, "forearm.L": {"rot": (-30, 0, 0)}})
+lp_crouch = merge(BASE, crouch_legs, {"chest": {"rot": (12, 0, -4)},
+                                      "upper_arm.R": {"rot": (-70, 8, 0)}, "forearm.R": {"rot": (-80, 0, 0)}})
+strike("Leap", BASE, 10, lp_air, 14, lp_slam, 32, follow=0.1, extra=[(3, lp_crouch), (22, lp_slam)])
+
+# two-handed overhead that ends the chain (windup f9, live to f13, ends f30)
+to_up = merge(TWO, {"hips": {"loc": (0, 0.03, 0)}, "spine": {"rot": (-8, 0, -6)}, "chest": {"rot": (-18, 0, -8)},
+                    "head": {"rot": (-8, 0, 10)},
+                    "upper_arm.R": {"rot": (-165, 10, 0)}, "forearm.R": {"rot": (-25, 0, 0)}, "hand.R": {"rot": (40, 0, 0)}})
+to_dn = merge(TWO, lunge_legs, {"hips": {"loc": (0, -0.07, -0.2)}, "spine": {"rot": (16, 0, 2)}, "chest": {"rot": (30, 0, 4)},
+                                "head": {"rot": (-32, 0, -2)},
+                                "upper_arm.R": {"rot": (-92, 5, 0)}, "forearm.R": {"rot": (-6, 0, 0)}, "hand.R": {"rot": (60, 0, 0)}})
+to_dip = merge(TWO, {"hips": {"loc": (0, 0.02, -0.07)}, "spine": {"rot": (8, 0, -10)}, "chest": {"rot": (6, 0, -12)}})
+strike("TwoH_Overhead", TWO, 9, to_up, 13, to_dn, 30, follow=0.12, extra=[(3, to_dip)])
+
+# two-handed heavy follow-up: a wheeling backhand sweep, left to right (windup f14 = charge, live to f19, ends f38)
+t2_wind = merge(TWO, {"hips": {"loc": (0, 0, -0.06), "rot": (0, 0, 18)}, "spine": {"rot": (4, 0, 20)},
+                      "chest": {"rot": (4, 0, 60)}, "head": {"rot": (-6, 0, -55)},
+                      "upper_arm.R": {"rot": (-75, 0, 0)}, "forearm.R": {"rot": (-40, 0, 0)}, "hand.R": {"rot": (45, 0, 0)}})
+t2_hit = merge(TWO, lunge_legs, {"hips": {"loc": (0, -0.06, -0.14), "rot": (0, 0, -18)}, "spine": {"rot": (8, 0, -24)},
+                                 "chest": {"rot": (8, 0, -58)}, "head": {"rot": (-8, 0, 60)},
+                                 "upper_arm.R": {"rot": (-75, 72, 0)}, "forearm.R": {"rot": (-15, 0, 0)}, "hand.R": {"rot": (45, 0, 0)}})
+t2_dip = merge(TWO, {"hips": {"loc": (0, 0.02, -0.09), "rot": (0, 0, 8)}, "spine": {"rot": (8, 0, 6)}, "chest": {"rot": (8, 0, 25)}})
+strike("TwoH_Heavy2", TWO, 14, t2_wind, 19, t2_hit, 38, follow=0.15, extra=[(5, t2_dip)])
+
+# out of a roll, two-handed: an upswing from a crouch (windup f6, live to f10, ends f27)
+tr_low = merge(TWO, crouch_legs, {"spine": {"rot": (16, 0, -14)}, "chest": {"rot": (22, 0, -32)}, "head": {"rot": (-22, 0, 30)},
+                                  "upper_arm.R": {"rot": (10, 30, 0)}, "forearm.R": {"rot": (-30, 0, 0)}, "hand.R": {"rot": (-20, 0, 0)}})
+tr_high = merge(TWO, lunge_legs, {"spine": {"rot": (-4, 0, 12)}, "chest": {"rot": (-14, 0, 30)}, "head": {"rot": (-2, 0, -18)},
+                                  "upper_arm.R": {"rot": (-140, 20, 0)}, "forearm.R": {"rot": (-25, 0, 0)}, "hand.R": {"rot": (35, 0, 0)}})
+strike("TwoH_Rising", TWO, 6, tr_low, 10, tr_high, 27, follow=0.12)
+
+# out of a sprint, two-handed: a leap into an overhead slam (windup f11 in the air, live to f15, ends f36)
+tl_air = merge(TWO, air_legs, {"spine": {"rot": (-10, 0, -6)}, "chest": {"rot": (-22, 0, -8)}, "head": {"rot": (-8, 0, 10)},
+                               "upper_arm.R": {"rot": (-170, 10, 0)}, "forearm.R": {"rot": (-20, 0, 0)}, "hand.R": {"rot": (45, 0, 0)}})
+tl_slam = merge(TWO, slam_legs, {"spine": {"rot": (22, 0, 2)}, "chest": {"rot": (40, 0, 4)}, "head": {"rot": (-42, 0, -2)},
+                                 "upper_arm.R": {"rot": (-105, 5, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (68, 0, 0)}})
+tl_crouch = merge(TWO, crouch_legs, {"chest": {"rot": (12, 0, -14)}})
+strike("TwoH_Leap", TWO, 11, tl_air, 15, tl_slam, 36, follow=0.1, extra=[(3, tl_crouch), (25, tl_slam)])
+
+# out of a backstep, two-handed: a lunging thrust (windup f7, live to f11, ends f25)
+tt_draw = merge(TWO, {"spine": {"rot": (0, 0, -16)}, "chest": {"rot": (-4, 0, -30)}, "head": {"rot": (-8, 0, 30)},
+                      "upper_arm.R": {"rot": (35, 12, 0)}, "forearm.R": {"rot": (-100, 0, 0)}, "hand.R": {"rot": (70, 0, 0)}})
+tt_stab = merge(TWO, lunge_legs, {"spine": {"rot": (8, 0, 4)}, "chest": {"rot": (12, 0, 10)}, "head": {"rot": (-15, 0, -6)},
+                                  "upper_arm.R": {"rot": (-85, 8, 0)}, "forearm.R": {"rot": (-5, 0, 0)}, "hand.R": {"rot": (40, 0, 0)}})
+strike("TwoH_Thrust", TWO, 7, tt_draw, 11, tt_stab, 25, follow=0.12)
+
 # transform flourish (15 frames; the weapon changes at f8)
 tf1 = merge(BASE, {"chest": {"rot": (0, 0, -15)}, "head": {"rot": (-10, 0, 15)},
                    "upper_arm.R": {"rot": (-55, 25, 0)}, "forearm.R": {"rot": (-95, 0, 0)}, "hand.R": {"rot": (-55, 0, 0)}})

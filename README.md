@@ -128,14 +128,27 @@ still walk. Pressing transform during a combo, after the swing has landed, switc
 in one motion: the **transform attack**, which hits harder than either form's normal light. There's no
 shield, so your defence is dodging and rally.
 
+Every form has a full moveset, built the way the souls games build theirs:
+- **A light chain** of three to five swings that builds to a **finisher**: a bigger swing with more damage and poise
+  damage, and a longer recovery. Keep pressing and the chain starts again.
+- **Two heavies:** a second heavy press during the first follows up with the other. Every heavy can be charged for up
+  to +50% damage and poise damage by holding the button.
+- **Attacks out of movement:** attack out of a roll or quickstep for a rising slash, out of a backstep for a lunging
+  thrust, and while sprinting for a leaping slam.
+- **Flow:** after a heavy, a transform attack or any of those, a light press carries on into the chain's second
+  swing, so you can weave them together: roll, rising slash, then into the chain; or heavy, heavy, then light.
+- **Hyper armour:** heavies, two-handed finishers, leaps and every greatsword swing shrug off hits that would only
+  flinch you, while they wind up and swing. You still take the damage, and a knockdown still interrupts.
+- **Aiming:** each swing turns to your lock or soft-lock target as it starts; without one, the stick can still steer
+  it during the windup.
+
 | Weapon | Normal form | Trick form |
 |---|---|---|
-| Saw Cleaver | Fast short slashes (32–34), light cost. Best rally (×1.3) | Two-handed extended saw: sweeps and slashes (46–50) with 1.5 m reach. Heavy 98 |
-| Holy Moonsword | Thrusts and slashes (38–42), long lunge. Heavy 80 | Sheathed greatsword: slow two-handed swings (62–66), heavy 125. Breaks poise fastest |
-| Threaded Cane | Very fast thrusts and swipes (28–30) for 10 stamina. Low poise damage | Whip: wide lashes that reach about 3 m. The heavy is a full spin |
-| Hunter Axe | Heavy-hitting chops (42–46). Heavy 86 | Two-handed poleaxe: wide sweeps (56–58) and a spinning heavy (100) |
+| Saw Cleaver | Four quick slashes (32–34) ending in an overhead chop (46). Heavies 72 and 66. Best rally (×1.3) | Two-handed extended saw, 1.5 m reach: sweep, slash, armoured overhead (46, 50, 64). Heavies 98 and 90 |
+| Holy Moonsword | Thrust, slash, thrust, overhead (38–52), long lunges; a backstep thrust that lunges 6 m/s. Heavies 80 and 74 | Sheathed greatsword, armoured throughout: slash, sweep, overhead (62, 66, 84). Heavies 125 and 115. Breaks poise fastest |
+| Threaded Cane | Five fast thrusts and flicks (28–30, finisher 38) for 10 stamina each. Low poise damage | Whip, about 3 m reach: two lashes and a spin (34, 34, 42). Heavies: a spin, then another |
+| Hunter Axe | Two hard chops and an overhead (42, 46, 58). Heavies 86 and 80 | Two-handed poleaxe: sweep, slash, armoured overhead (56, 58, 72). Heavies: two armoured spins (100, 90) |
 
-Every heavy can be charged for up to +50% damage and poise damage by holding the button.
 All the numbers are in `scripts/weapon_data.gd`.
 
 ## The gun and parries
@@ -388,9 +401,13 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 177 checks (add `-- hunter` or `-- executioner` to run only that boss's, in about a minute):
+The test runs 190 checks (add `-- hunter` or `-- executioner` to run only that boss's, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
+- **Movesets:** the cleaver's chain running to its finisher, the heavy follow-up, a light after a heavy carrying on
+  from the chain's second swing, the roll, backstep and sprint attacks, hyper armour (a greatsword swing through a
+  flinch but not a knockdown; none on a cleaver light), every move replicating by key, and every swing of every
+  moveset landing from 2 m.
 - **Weapons:** every weapon form's light attack landing, transforming both ways (the form, the model, the two-handed stance),
   transform attacks, the whip out-reaching the cane, heavy and charged heavy damage.
 - **Rally:** gaining it, winning it back, draining, being replaced.

@@ -11,6 +11,23 @@ the movesets and the skills table.
   - `WeaponData.WEAPONS` lists the four weapons, each with two forms. `ORDER` is the loadout order.
   - `FORMS` holds each form's mesh name, `two_handed`, hitbox `[centre, length, width]` (metres along
     the grip bone), rally multiplier, light combo, chargeable heavy and transform attack.
+- **Movesets** (souls-style; see the comment at the top of `weapon_data.gd`). Each form has:
+  - `light`: a chain of 3–5 moves ending in a finisher (`Light3` one-handed, `TwoH_Overhead` two-handed,
+    except the whip's spin). `_combo` is the next index; it wraps after the finisher.
+  - `heavy`: two moves. `_start_heavy()` plays the second if a heavy is pressed during the first.
+  - `transform_attack`, `roll_attack` (out of a roll or quickstep), `backstep_attack`, `sprint_attack`.
+    `_start_dodge_attack()` picks them from the state the press comes in (ROLL/QUICKSTEP, BACKSTEP, or MOVE
+    while sprinting faster than `sprint_attack_speed`). A heavy press while sprinting is the sprint attack too.
+  - `_last_kind` remembers what the swing in progress is. A light press after a heavy, transform attack or
+    dodge attack carries on from the chain's second swing (`_combo` at least 1).
+  - Helpers: `armored(m)` adds `armor: 1`; `carried(m)` adds `plant: 0.8` (the lunge carries a dodge's or
+    sprint's momentum instead of planting). `with_extra(m, {...})` for anything else.
+- **Hyper armour** (`is_armored_against()`, checked in `take_hit()`): during a move's windup and live frames
+  (and a heavy's charge), a hit with `stagger` at or below its `armor` lands (damage, rally, blood spray) but
+  doesn't interrupt. Armoured: every heavy but the cane's and whip's, two-handed finishers, leaps, and all the
+  greatsword's swings.
+- **Steering:** `_aim_at_target()` turns each swing to the lock or soft-lock target as it starts. Not locked
+  on, the stick turns it at `windup_turn_rate` (5 rad/s) until the windup ends.
 - **Moves** come from `move(anim, windup, active, recovery, damage, poise, lunge, cost, charge)`.
   - `_start_attack()` sets the hitbox's damage, poise and a fresh `token`, then soft-locks.
   - `_state_attack()` runs windup → live frames → recovery. It holds a heavy at the top while the
@@ -56,10 +73,19 @@ the movesets and the skills table.
   - `WhipRope` is a verlet cord pulled toward the straight pose, purely visual. Call `straighten()` when
     the form changes.
 
+## Animations for the movesets
+
+The finishers, heavy follow-ups and movement attacks have their own actions in `build_knight.py`: `Light3`
+(overhead chop), `Heavy2` (backhand sweep), `RollSlash` (rising slash from a crouch), `Leap` (airborne into a
+slam), and the two-handed `TwoH_Overhead`, `TwoH_Heavy2`, `TwoH_Rising`, `TwoH_Leap` and `TwoH_Thrust`. Their
+marks are in `ANIM_MARKS`. The combat test checks every move of every form has marks and lands from 2 m, and
+`tests/moveset_shots.tscn` renders each new one at its live frames.
+
 ## Adding a weapon or form
 
 1. Model the form in `build_weapons.py` in grip space (along +Z) and regenerate `weapons.glb`.
-2. Add the form to `FORMS` and a skill to `SKILLS`, and the weapon to `WEAPONS` and `ORDER`.
+2. Add the form to `FORMS` with every moveset key (`light`, `heavy`, `transform_attack`, `roll_attack`,
+   `backstep_attack`, `sprint_attack`), a skill to `SKILLS`, and the weapon to `WEAPONS` and `ORDER`.
 3. Any new animation needs an action in `build_knight.py` and an entry in `ANIM_MARKS`.
 4. Add a check to `tests/combat_test.gd`. The skill-cost loop already covers every form in `ORDER`.
 

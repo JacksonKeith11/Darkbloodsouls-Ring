@@ -37,10 +37,11 @@ func _ready() -> void:
 	_check(golem.hurtboxes.size() == 9 and golem.hitboxes.size() == 11, "golem builds 9 hurtboxes and 11 hitboxes")
 	var missing := []
 	for a in ["Idle", "Run", "Roll", "Backstep", "Light1", "Light2", "Heavy", "Drink", "Hit", "Knockdown", "Death",
-			"Critical", "Thrust", "Lash", "Spin", "Transform", "TwoH_Idle", "TwoH_Run", "TwoH_Slash", "TwoH_Sweep", "TwoH_Heavy"]:
+			"Critical", "Thrust", "Lash", "Spin", "Transform", "TwoH_Idle", "TwoH_Run", "TwoH_Slash", "TwoH_Sweep", "TwoH_Heavy",
+			"Light3", "Heavy2", "RollSlash", "Leap", "TwoH_Overhead", "TwoH_Heavy2", "TwoH_Rising", "TwoH_Leap", "TwoH_Thrust"]:
 		if not player.anim.has_animation(a):
 			missing.append(a)
-	_check(missing.is_empty(), "knight has all 21 animations %s" % ("" if missing.is_empty() else str(missing)))
+	_check(missing.is_empty(), "knight has all 30 animations %s" % ("" if missing.is_empty() else str(missing)))
 	_check(player._meshes.size() == 8, "all 8 weapon forms are loaded (%d)" % player._meshes.size())
 
 	player.toggle_lock()
@@ -210,6 +211,108 @@ func _ready() -> void:
 	player.sword_hitbox.landed.disconnect(on_land)
 	await _seconds(0.3)
 	_check(stop_scale[0] < 0.5 and Engine.time_scale == 1.0, "a landed swing has a beat of hit-stop (time scale %.2f)" % stop_scale[0])
+
+	# --- movesets: chains with finishers, heavy follow-ups, dodge and sprint attacks, hyper armour
+	await _reset(6.0, &"saw_cleaver")
+	var seen := await _swings(&"attack", 4)
+	_check(seen == [&"Light2", &"Light1", &"Light2", &"Light3"], "mashing light runs the cleaver's chain to its overhead finisher %s" % str(seen))
+	await _reset(6.0, &"saw_cleaver")
+	seen = await _swings(&"heavy", 2)
+	_check(seen == [&"Heavy", &"Heavy2"], "a second heavy press follows up with the other heavy %s" % str(seen))
+	await _reset(6.0, &"saw_cleaver")
+	player.request(&"heavy")
+	await _seconds(0.3)
+	seen = await _swings(&"attack", 1)
+	_check(seen == [&"Light1"], "a light after a heavy carries on into the chain's second swing %s" % str(seen))
+	await _reset(6.0, &"saw_cleaver")
+	Input.action_press("move_forward")
+	player.request(&"roll")
+	await _frames(2)
+	Input.action_release("move_forward")
+	await _seconds(0.2)
+	player.request(&"attack")
+	await _seconds(0.4)
+	_check(player.state == Player.State.ATTACK and player._anim_name == &"RollSlash", "attacking out of a roll is the rolling slash (%s)" % player._anim_name)
+	await _reset(6.0, &"holy_sword")
+	player.request(&"roll")  # no stick, not locked on: the backstep
+	await _frames(2)
+	var stepped_back: bool = player.state == Player.State.BACKSTEP
+	player.request(&"attack")
+	await _seconds(0.4)
+	_check(stepped_back and is_same(player._move, player.form_data().backstep_attack), "attacking out of a backstep is the lunging thrust")
+	await _reset(8.0, &"hunter_axe")
+	player.model.rotation.y += PI  # face away from the golem, toward open ground
+	player.camera_rig.yaw.rotation.y = player.model.rotation.y
+	Input.action_press("roll")
+	Input.action_press("move_forward")
+	await _seconds(1.0)
+	var sprinting: bool = player._sprinting and player._horizontal_speed() > player.sprint_attack_speed
+	player.request(&"attack")
+	await _frames(3)
+	Input.action_release("move_forward")
+	Input.action_release("roll")
+	_check(sprinting and player.state == Player.State.ATTACK and player._anim_name == &"Leap", "attacking while sprinting is the leap (%s)" % player._anim_name)
+	await _seconds(1.2)
+	# hyper armour: the greatsword's swing carries on through a flinch, but not a knockdown
+	await _reset(6.0, &"holy_sword", 1)
+	var blow := Hitbox.new()
+	blow.damage = 5.0
+	blow.stagger = 1
+	add_child(blow)
+	blow.global_position = player.global_position + Vector3(0, 1, 1)
+	player.request(&"attack")
+	await _seconds(0.15)
+	blow.token = 2001
+	player.take_hit(blow, player.hurtbox)
+	var kept_swinging: bool = player.state == Player.State.ATTACK and player.health < player.max_health
+	blow.stagger = 2
+	blow.token = 2002
+	player.take_hit(blow, player.hurtbox)
+	_check(kept_swinging and player.state == Player.State.STAGGER, "a greatsword swing shrugs off a flinch but not a knockdown")
+	await _reset(6.0, &"saw_cleaver")
+	player.request(&"attack")
+	await _seconds(0.1)
+	blow.stagger = 1
+	blow.token = 2003
+	player.take_hit(blow, player.hurtbox)
+	_check(player.state == Player.State.STAGGER, "a cleaver's light swing has no armour: a flinch interrupts it")
+	blow.queue_free()
+	# online: every move of every form has a key that finds it again on another machine
+	var unkeyed := []
+	for w in WeaponData.ORDER:
+		for f in 2:
+			player.equip(w)
+			player._set_form(f)
+			var fd := player.form_data()
+			var moves: Array = fd.light + fd.heavy + [fd.transform_attack, fd.roll_attack, fd.backstep_attack, fd.sprint_attack]
+			for mv in moves:
+				if not is_same(player._move_from_key(player._move_key(mv)), mv):
+					unkeyed.append("%s %s" % [player.form, mv.anim])
+				if not WeaponData.ANIM_MARKS.has(mv.anim):
+					unkeyed.append("%s %s (no marks)" % [player.form, mv.anim])
+	_check(unkeyed.is_empty(), "every move of every form replicates by key and has animation marks %s" % str(unkeyed))
+	# every swing of every moveset connects from 2 m (the new arcs reach what the old ones did)
+	var whiffs := []
+	for w in WeaponData.ORDER:
+		for f in 2:
+			await _reset(2.0, w, f)
+			var fd := player.form_data()
+			var moves: Array = fd.light + fd.heavy + [fd.transform_attack, fd.roll_attack, fd.backstep_attack, fd.sprint_attack]
+			for mv in moves:
+				await _reset_golem_only()
+				golem.health = golem.max_health
+				player.global_position = golem.global_position + golem._forward() * 2.0
+				player.model.rotation.y = atan2(golem._forward().x, golem._forward().z)
+				player.velocity = Vector3.ZERO
+				player.stamina = player.max_stamina
+				player.reset_physics_interpolation()
+				await _frames(2)
+				player._start_attack(mv)
+				await _seconds(float(mv.windup) + float(mv.active) + 0.1)
+				if golem.health >= golem.max_health:
+					whiffs.append("%s %s" % [player.form, mv.anim])
+				await _seconds(float(mv.recovery))
+	_check(whiffs.is_empty(), "every swing of every moveset lands from 2 m %s" % str(whiffs))
 
 	# reach: the whip hits from where the cane can't
 	await _reset(3.8, &"threaded_cane")
@@ -1250,6 +1353,22 @@ func _roll_forward() -> void:
 	player.request(&"roll")
 	await _frames(2)
 	Input.action_release("move_forward")
+
+
+## Press `action` every few frames and return the animation of each new swing, up to `count` of them.
+func _swings(action: StringName, count: int) -> Array:
+	var out := []
+	var token: int = player.sword_hitbox.token if player.state == Player.State.ATTACK else -1  # not the swing in progress
+	for i in 60 * 6:
+		if i % 6 == 0:
+			player.request(action)
+		await _frames(1)
+		if player.state == Player.State.ATTACK and player.sword_hitbox.token != token:
+			token = player.sword_hitbox.token
+			out.append(player._anim_name)
+			if out.size() >= count:
+				break
+	return out
 
 
 func _reset_golem_only() -> void:

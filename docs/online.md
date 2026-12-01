@@ -63,6 +63,9 @@ lobby screens in `scripts/menus.gd`, and `tests/net_test.gd` with `tools/net-tes
     begin, damage and end (`forward_critical`). It broadcasts the critical-hit hold to the other
     replicas.
   - **The boss's AI runs only on the host.**
+    - A knight's attack travels as a move key (`light0`–`light4`, `heavy0`, `heavy1`, `transform_attack`,
+      `roll_attack`, `backstep_attack`, `sprint_attack`, `skill`) plus its form; `_move_from_key()` finds the
+      same move on the replica.
     - The golem's replicas start attacks when told (`attack_started`). Between attacks they play the
       walk or idle in the 20 Hz snapshot and follow its position.
     - The Hunter is a knight, so it travels by `KnightNet` like a player. Its kneel replays through

@@ -167,6 +167,11 @@ const BLEND := 0.08
 @export var combo_from := 0.4
 ## A roll can cancel a swing this long after its live frames end.
 @export var roll_cancel_after := 0.08
+## Sprinting faster than this, an attack press is the form's sprint attack (a leap).
+@export var sprint_attack_speed := 6.0
+## While winding up, the stick can still turn the swing this fast (radians a second) when not
+## locked on, so each swing of a chain can be aimed.
+@export var windup_turn_rate := 5.0
 ## The lunge: how much of it is felt while the knight plants its feet at the start of the windup
 ## (the step itself peaks as the blade comes round).
 @export var lunge_plant := 0.15
@@ -226,7 +231,9 @@ var _regen_wait := 0.0
 var _rally_wait := 0.0
 var _move_dir := Vector3.FORWARD
 var _move := {}          # the attack being swung
-var _combo := 0          # index into the form's light combo
+var _combo := 0          # the next swing of the form's light chain
+var _heavy_combo := 0    # the next of its two heavies
+var _last_kind := &""    # what the swing in progress is: light, heavy, transform, dodge (roll, backstep, sprint), skill
 var _charge := 0.0
 var _charging_done := false
 var _heavy_held := false
@@ -632,25 +639,23 @@ func _try_actions(allow_roll: bool, allow_attack: bool, in_combo := false) -> bo
 				var target := _find_crit_target()
 				if target:
 					_start_critical(target)
-				else:
-					var light: Array = form_data().light
-					if not in_combo:
-						_combo = 0
-					_start_attack(light[_combo % light.size()])
-					_combo += 1
+				elif not _start_dodge_attack():
+					_start_light(in_combo)
 				return true
 		&"heavy":
 			if allow_attack and stamina > 0.0:
 				_buffered = &""
-				_combo = 0
-				_start_attack(form_data().heavy)
+				if not _start_dodge_attack():
+					_start_heavy(in_combo)
 				return true
 		&"transform":
 			if in_combo and allow_attack and stamina > 0.0:
-				# transform attack: switch form and swing in one motion
+				# transform attack: switch form and swing in one motion; the chain carries on after it
 				_buffered = &""
 				_set_form(form_index + 1)
 				Sfx.play(&"transform", self)
+				_last_kind = &"transform"
+				_combo = 1
 				_start_attack(form_data().transform_attack)
 				return true
 			if not in_combo and allow_attack:
@@ -673,6 +678,52 @@ func _try_actions(allow_roll: bool, allow_attack: bool, in_combo := false) -> bo
 				_start_drink()
 				return true
 	return false
+
+
+## The next swing of the light chain. Mid-combo it carries on (after a heavy, a transform attack or
+## a dodge attack, from the chain's second swing); otherwise it starts the chain.
+func _start_light(in_combo: bool) -> void:
+	var light: Array = form_data().light
+	if not in_combo:
+		_combo = 0
+	elif _last_kind != &"light":
+		_combo = maxi(_combo, 1)
+	var m: Dictionary = light[_combo % light.size()]
+	_combo = (_combo + 1) % light.size()
+	_last_kind = &"light"
+	_start_attack(m)
+
+
+## A heavy: the first of the pair, or, pressed again during one, the other.
+func _start_heavy(in_combo: bool) -> void:
+	var heavy: Array = form_data().heavy
+	if not in_combo or _last_kind != &"heavy":
+		_heavy_combo = 0
+	var m: Dictionary = heavy[_heavy_combo % heavy.size()]
+	_heavy_combo = (_heavy_combo + 1) % heavy.size()
+	_last_kind = &"heavy"
+	_combo = 1
+	_start_attack(m)
+
+
+## Out of a roll or quickstep, a backstep, or a sprint, an attack press gets that move's own attack.
+## Returns false when none applies.
+func _start_dodge_attack() -> bool:
+	var key := ""
+	match state:
+		State.ROLL, State.QUICKSTEP:
+			key = "roll_attack"
+		State.BACKSTEP:
+			key = "backstep_attack"
+		State.MOVE:
+			if _sprinting and _horizontal_speed() > sprint_attack_speed:
+				key = "sprint_attack"
+	if key == "":
+		return false
+	_last_kind = &"dodge"
+	_combo = 1
+	_start_attack(form_data()[key])
+	return true
 
 
 # ------------------------------------------------------------------ stamina and rally
@@ -980,10 +1031,12 @@ func _move_key(m: Dictionary) -> String:
 	for i in f.light.size():
 		if is_same(f.light[i], m):
 			return "light%d" % i
-	if is_same(f.heavy, m):
-		return "heavy"
-	if is_same(f.transform_attack, m):
-		return "transform_attack"
+	for i in f.heavy.size():
+		if is_same(f.heavy[i], m):
+			return "heavy%d" % i
+	for key in ["transform_attack", "roll_attack", "backstep_attack", "sprint_attack"]:
+		if is_same(f[key], m):
+			return key
 	if is_same(skill_data(), m):
 		return "skill"
 	return ""
@@ -994,11 +1047,12 @@ func _move_from_key(key: String) -> Dictionary:
 	if key.begins_with("light"):
 		var light: Array = f.light
 		return light[clampi(key.substr(5).to_int(), 0, light.size() - 1)]
+	if key.begins_with("heavy"):
+		var heavy: Array = f.heavy
+		return heavy[clampi(key.substr(5).to_int(), 0, heavy.size() - 1)]
 	match key:
-		"heavy":
-			return f.heavy
-		"transform_attack":
-			return f.transform_attack
+		"transform_attack", "roll_attack", "backstep_attack", "sprint_attack":
+			return f[key]
 		"skill":
 			return skill_data()
 	return {}
@@ -1024,12 +1078,17 @@ func _state_attack(delta: float) -> void:
 
 	var lunge := 0.0
 	if t < active_to and not charging:
-		lunge = m.lunge * _lunge_shape(t / active_to, 0.8 * windup / active_to)
+		lunge = m.lunge * _lunge_shape(t / active_to, 0.8 * windup / active_to, m.get("plant", lunge_plant))
 	var fwd := _facing()
 	velocity.x = fwd.x * lunge
 	velocity.z = fwd.z * lunge
 	if (t < windup or charging) and lock_target:
 		_face_toward(lock_target.get_lock_point() - global_position, delta * 0.5)
+	elif t < windup or charging:
+		# not locked on: the stick can still steer the swing a little before it commits
+		var input := _move_input()
+		if input.length() > 0.1:
+			model.rotation.y = rotate_toward(model.rotation.y, atan2(-input.x, -input.z), windup_turn_rate * delta)
 
 	sword_hitbox.active = not charging and t >= windup and t < active_to and not m.get("no_hit", false)
 	if sword_hitbox.active and m.has("hits"):
@@ -1080,14 +1139,14 @@ func _state_attack(delta: float) -> void:
 ## `lunge`: planted at first, a step that peaks late in the windup (`peak`, 80% of it, so most of the
 ## distance is covered as the blade goes live and the reach is as before), then a quick stop by the
 ## end of the live frames. It covers the same distance as the old straight fade (lunge × time / 2).
-func _lunge_shape(u: float, peak: float) -> float:
+func _lunge_shape(u: float, peak: float, plant: float) -> float:
 	peak = clampf(peak, 0.05, 0.95)
 	var f: float
 	if u < peak:
-		f = lunge_plant + (1.0 - lunge_plant) * pow(u / peak, 2.0)
+		f = plant + (1.0 - plant) * pow(u / peak, 2.0)
 	else:
 		f = pow(1.0 - (u - peak) / (1.0 - peak), 2.0)
-	var area := peak * (lunge_plant + (1.0 - lunge_plant) / 3.0) + (1.0 - peak) / 3.0
+	var area := peak * (plant + (1.0 - plant) / 3.0) + (1.0 - peak) / 3.0
 	return f * 0.5 / area
 
 
@@ -1096,6 +1155,7 @@ func _start_skill() -> void:
 	blood -= m.blood
 	blood_changed.emit(blood, max_blood)
 	_combo = 0
+	_last_kind = &"skill"
 	_start_attack(m)
 
 
@@ -1437,6 +1497,13 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	_rally_wait = rally_hold
 	health_changed.emit(health, max_health)
 	rally_changed.emit(rally)
+	if health > 0.0 and is_armored_against(hitbox.stagger):
+		# hyper armour: the blow lands, but the swing carries on
+		Sfx.play(&"player_hurt", self, -4.0)
+		Fx.burst(get_tree().current_scene, global_position + Vector3(0, 1.2, 0) - away * 0.2, &"blood", away + Vector3.UP)
+		Game.shake(0.15)
+		action_started.emit(&"hurt", {"away": away, "heavy": false, "armored": true})
+		return true
 	_knockback = away * hitbox.knockback
 	sword_hitbox.active = false
 	model.rotation.y = atan2(away.x, away.z)  # turn to face the blow
@@ -1455,6 +1522,15 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	elif hitbox.stagger >= 1:
 		_stagger(stagger_time, &"Hit")
 	return true
+
+
+## Hyper armour: during the windup and live frames of a move with `armor`, a hit with a stagger at
+## or below it (a flinch, for armor 1) doesn't interrupt. Knockdowns still do.
+func is_armored_against(stagger: int) -> bool:
+	var armor := int(_move.get("armor", 0)) if state == State.ATTACK else 0
+	if armor <= 0 or stagger > armor:
+		return false
+	return state_time - _charge < float(_move.windup) + float(_move.active)
 
 
 func _stagger(duration: float, anim_name: StringName) -> void:
