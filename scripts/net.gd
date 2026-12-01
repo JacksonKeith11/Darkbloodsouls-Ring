@@ -35,6 +35,8 @@ var active := false
 var roster := {}
 ## The boss the host has picked (shared with the roster).
 var boss_id := &"golem"
+## The fight mode the host picked (a key of BossData.MODES).
+var mode := &"normal"
 ## Shown to others on your knight's name tag.
 var my_name := "Knight"
 ## The arena is loaded for an online fight (stays on across retries).
@@ -81,6 +83,7 @@ func host(port := PORT) -> Error:
 	active = true
 	roster = {1: {"name": my_name, "weapon": Game.weapon_index, "slot": 0}}
 	boss_id = Game.boss_id
+	mode = Game.mode
 	roster_changed.emit()
 	return OK
 
@@ -103,6 +106,7 @@ func host_relay() -> Error:
 		multiplayer.multiplayer_peer = peer
 		roster = {1: {"name": my_name, "weapon": Game.weapon_index, "slot": 0}}
 		boss_id = Game.boss_id
+		mode = Game.mode
 		roster_changed.emit())
 	return OK
 
@@ -194,10 +198,17 @@ func set_boss(id: StringName) -> void:
 		_push_roster()
 
 
+## (Host) the fight mode for the next fight.
+func set_mode(m: StringName) -> void:
+	if is_host():
+		mode = m
+		_push_roster()
+
+
 ## (Host) everyone into the arena.
 func start_fight() -> void:
 	if is_host():
-		_start.rpc(boss_id)
+		_start.rpc(boss_id, mode)
 
 
 ## Called by main.gd once this peer's arena is built.
@@ -256,21 +267,23 @@ func _weapon(index: int) -> void:
 
 
 func _push_roster() -> void:
-	_set_roster.rpc(roster, boss_id)
+	_set_roster.rpc(roster, boss_id, mode)
 
 
 @rpc("authority", "reliable", "call_local")
-func _set_roster(r: Dictionary, boss: StringName) -> void:
+func _set_roster(r: Dictionary, boss: StringName, m: StringName) -> void:
 	roster = r
 	boss_id = boss
+	mode = m if BossData.MODES.has(m) else &"normal"
 	roster_changed.emit()
 	if is_host() and in_fight and not live:
 		_check_loaded()  # someone left while the others were loading
 
 
 @rpc("authority", "reliable", "call_local")
-func _start(boss: StringName) -> void:
+func _start(boss: StringName, m: StringName) -> void:
 	Game.boss_id = boss
+	Game.mode = m if BossData.MODES.has(m) else &"normal"
 	Game.weapon_index = int(roster.get(my_id(), {}).get("weapon", Game.weapon_index))
 	in_fight = true
 	live = false

@@ -25,6 +25,11 @@ func _ready() -> void:
 		print("RESULT: %d failure(s)" % failures)
 		get_tree().quit(failures)
 		return
+	if "modes" in OS.get_cmdline_user_args():
+		await _mode_checks()
+		print("RESULT: %d failure(s)" % failures)
+		get_tree().quit(failures)
+		return
 	main = load("res://scenes/main.tscn").instantiate()
 	main.start_menus = false
 	add_child(main)
@@ -915,9 +920,88 @@ func _ready() -> void:
 
 	await _hunter_checks()
 	await _executioner_checks()
+	await _mode_checks()
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)
+
+
+# ------------------------------------------------------------------ fight modes and the boss rush
+
+func _mode_main(boss: StringName, mode: StringName, rush := false) -> Node3D:
+	Game.boss_id = boss
+	Game.mode = mode
+	Game.rush = rush
+	var m: Node3D = load("res://scenes/main.tscn").instantiate()
+	m.start_menus = false
+	add_child(m)
+	await _frames(5)
+	m.boss.ai_enabled = false
+	return m
+
+
+func _mode_checks() -> void:
+	var felled_before: Dictionary = Game.felled.duplicate()  # the tests mustn't mark your save
+	# Nightmare: tougher, harder-hitting, and into phase two as soon as it wakes
+	var nm := await _mode_main(&"golem", &"nightmare")
+	var g: Golem = nm.boss
+	var fist: float = g.hitboxes[&"fist_l"].damage / float(g.hitbox_defs[&"fist_l"].damage)
+	_check(g.nightmare and is_equal_approx(g.max_health, 1300.0 * Golem.NIGHTMARE_HEALTH) and is_equal_approx(fist, Golem.NIGHTMARE_DAMAGE),
+		"nightmare: the golem has 35%% more health (%.0f) and hits 30%% harder (x%.2f)" % [g.max_health, fist])
+	g._awaken()
+	g.ai_enabled = true
+	await _seconds(3.0)
+	_check(g.phase == 2, "nightmare: it goes into phase two as soon as it wakes")
+	nm.queue_free()
+	await _frames(3)
+	var nh := await _mode_main(&"hunter", &"nightmare")
+	var h: Hunter = nh.boss
+	_check(h.nightmare and h.damage_scale > 0.55 * 1.29, "nightmare: the Fallen Hunter hits harder too (x%.2f)" % (h.damage_scale / 0.55))
+	nh.queue_free()
+	await _frames(3)
+	# Unhealing: no flasks
+	var nu := await _mode_main(&"golem", &"unhealing")
+	var refused := [&""]
+	nu.player.refused.connect(func(r: StringName) -> void: refused[0] = r)
+	nu.player.request(&"drink")
+	_check(nu.player.flasks == 0 and nu.player.max_flasks == 0 and refused[0] == &"flasks", "unhealing: no flasks, and a drink is refused")
+	# the boss select: a card for the rush, and the mode switch
+	nu.menus.show_boss_select(0)
+	var cards: int = nu.menus._boss_buttons.size()
+	Game.mode = &"normal"
+	nu.menus.cycle_mode()
+	_check(cards == BossData.ORDER.size() + 1 and Game.mode == &"nightmare" and "Nightmare" in nu.menus._mode_button.text,
+		"the boss select has a boss rush card and a mode switch (%d cards, %s)" % [cards, Game.mode])
+	nu.queue_free()
+	await _frames(3)
+	# Boss Rush: one boss after another; health comes back between them, flasks don't
+	var nr := await _mode_main(&"hunter", &"normal", true)
+	var first_boss: StringName = nr.boss_id
+	var seen := [first_boss]
+	var carried := true
+	for i in BossData.ORDER.size():
+		var b: Node3D = nr.boss
+		nr.player.flasks = 2
+		nr.player.health = 30.0
+		b.health = 1.0
+		b._die()
+		if i == BossData.ORDER.size() - 1:
+			break
+		await _seconds(nr.RUSH_BREATHER + 0.5)
+		seen.append(nr.boss_id)
+		carried = carried and nr.player.health == nr.player.max_health and nr.player.flasks == 2
+		nr.boss.ai_enabled = false
+	await _seconds(0.5)
+	_check(first_boss == BossData.ORDER[0] and seen == Array(BossData.ORDER), "the boss rush runs every boss in order %s" % str(seen))
+	_check(carried, "between rush bosses your health comes back, but your flasks don't")
+	_check(nr.phase == nr.Phase.OVER and Game.felled.has(&"rush"), "felling the last one wins the rush, and marks it")
+	nr.queue_free()
+	await _frames(3)
+	Game.felled = felled_before
+	Game.save_settings()
+	Game.mode = &"normal"
+	Game.rush = false
+	Game.boss_id = &"golem"
 
 
 # ------------------------------------------------------------------ the Fallen Hunter

@@ -32,6 +32,16 @@ TITLE ──Fight──▶ BOSS SELECT ──same boss──▶ LOADOUT ──pi
   game. Alt-tabbing away pauses too.
 - **Back with nothing behind:** opened after a retry (or a boss reload), the loadout has no history.
   There, Esc or B shows the boss select, and from there `title_requested` reloads to the title.
+- **Modes:** `Game.mode` (Normal, Nightmare, Unhealing; `BossData.MODES`) and `Game.rush` survive reloads.
+  `_apply_mode()` runs before `_bind_party()`: Nightmare calls the boss's `apply_nightmare()` (so the party
+  scaling multiplies the tougher health), Unhealing empties every knight's flasks. Felled records are saved
+  per mode under `BossData.felled_key(id, mode)` (`golem`, `golem:nightmare`, `rush`...).
+- **Boss Rush** (offline): the boss select's card after the bosses sets `Game.rush` and starts from
+  `BossData.ORDER[0]`. When a boss dies mid-rush, `_on_boss_died()` calls `_next_rush_boss()` instead of
+  ending the fight: `hud.show_interlude()` shows "GREAT ENEMY FELLED / 1 of 3", and after `RUSH_BREATHER`
+  (a tween owned by main) the next boss is instanced where the first stood, the knights get their health
+  back (not their flasks), and the HUD and party rebind. A retry restarts the rush. `rush_stage` says which
+  boss is up.
 - **The boss:** `main.gd` spawns the boss `Game.boss_id` names (see [hunter.md](hunter.md)) and calls
   `hud.bind_boss()`. Choosing the boss already in the arena goes straight to the loadout; another one
   reloads the scene.

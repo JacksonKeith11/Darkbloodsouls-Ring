@@ -70,6 +70,9 @@ The Executioner extends `Golem` (see [executioner.md](executioner.md)). What a s
 - **`_attack_extra(a, frame, delta)`:** called every frame of an attack after the windows are set, for
   motion the table can't describe (the chain spin).
 - **`_death_motion()`:** what the body does when it dies.
+- **`apply_nightmare()`** (Nightmare mode, called by `main.gd` before the party scaling): health ×1.35,
+  hitbox damage ×1.3, phase-two pace ×1.1, and `_phase_pending` set when it wakes (host only; replicas get
+  phase two from the host). The Hunter has its own version (damage_scale, think_interval).
 - **`net_event(kind, data)` / `apply_net_event()`:** a boss-specific message from the host's boss to the
   replicas, relayed by `BossNet` (the Executioner's mark).
 

@@ -2,7 +2,7 @@
 
 | File | Runs | What it does |
 |---|---|---|
-| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 190 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
+| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 198 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
 | `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |
@@ -33,6 +33,9 @@
 - **The Executioner's checks** (`_executioner_checks()`, run alone with `-- executioner`) work the same
   way with `_xreset(distance)`, plus `_until_frame(f)` to wait for a frame of its current animation.
   The mark check adds a second knight to that `main.tscn` and removes it after.
+- **The mode checks** (`_mode_checks()`, alone with `-- modes`) build a fresh `main.tscn` per mode with
+  `_mode_main(boss, mode, rush)`, and kill rush bosses with `health = 1; _die()`. They restore `Game.felled`,
+  `Game.mode`, `Game.rush` and `Game.boss_id` at the end.
 - **The menu checks** use a second `main.tscn` instance (`m2`) with menus on, and a standalone
   `menus.gd` for the loadout's back button.
 - **New mechanics:** add a check for each one, printed with `_check(ok, "what it proves (value)")`.

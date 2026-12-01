@@ -47,7 +47,9 @@ The README has its numbers.
 
 ## The boss select and spawning
 
-- **The registry:** `BossData.ORDER` and `BOSSES` (name, blurb, scene) feed the boss select screen.
+- **The registry:** `BossData.ORDER` and `BOSSES` (name, blurb, scene) feed the boss select screen, with
+  `MODES`, `MODE_ORDER` and `RUSH` for the mode switch and the rush card. A new boss joins the rush by being
+  in `ORDER`, and needs an `apply_nightmare()` for Nightmare mode.
   `Game.boss_id` holds the pick across reloads.
 - **Spawning:** the golem stands in `main.tscn`. `main.gd`'s `_spawn_boss()` swaps it for the chosen
   boss's scene before anything binds to it: same position, `target = player`, and the model turned 180°.

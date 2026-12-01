@@ -24,8 +24,12 @@ var debug_boxes := false
 var weapon_index := 0
 ## The boss picked on the boss select screen (a key of BossData.BOSSES); survives retries.
 var boss_id := &"golem"
-## Bosses beaten at least once (id -> true), saved with the settings; the boss select marks them.
+## Bosses beaten at least once (BossData.felled_key -> true), saved with the settings; the boss
+## select marks them.
 var felled := {}
+## The fight mode (a key of BossData.MODES) and whether this is a boss rush; both survive retries.
+var mode := &"normal"
+var rush := false
 ## The knight this machine controls (shakes and sounds are judged from it).
 var local_player: Node3D
 ## A message for the title screen after a reload (e.g. why an online session ended).

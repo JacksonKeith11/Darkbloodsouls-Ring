@@ -195,6 +195,9 @@ func _ready() -> void:
 func bind_boss(b: Node3D) -> void:
 	boss = b
 	boss_label.text = b.display_name
+	boss_label.add_theme_color_override("font_color", Color(0.93, 0.89, 0.8))  # a rush's next boss starts in phase one colours
+	boss_bar.fill = Color(0.55, 0.08, 0.06)
+	boss_box.visible = false
 	boss_bar.set_values(b.health, b.max_health)
 	b.health_changed.connect(boss_bar.set_values)
 	_boss_hp = b.health
@@ -414,6 +417,22 @@ func _on_player_died() -> void:
 
 func _on_boss_died() -> void:
 	_banner("GREAT ENEMY FELLED", Color(0.92, 0.78, 0.42), 1.4, &"victory")
+
+
+## Between the bosses of a rush: the banner comes and goes, and the fight carries on.
+func show_interlude(text: String, sub: String) -> void:
+	Sfx.play(&"victory", null, -6.0, 0.0)
+	banner_label.text = text + "\n" + sub
+	banner_label.add_theme_color_override("font_color", Color(0.92, 0.78, 0.42))
+	banner.visible = true
+	banner.modulate.a = 0.0
+	var t := create_tween()
+	t.tween_property(banner, "modulate:a", 1.0, 0.8)
+	t.tween_interval(1.8)
+	t.tween_property(banner, "modulate:a", 0.0, 0.8)
+	t.tween_callback(func() -> void:
+		if not _outcome_shown:
+			banner.visible = false)
 
 
 ## A tween rather than awaited timers: it pauses with the game and dies with the scene,

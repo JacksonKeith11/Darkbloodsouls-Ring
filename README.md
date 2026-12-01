@@ -44,7 +44,8 @@ From the title choose **Online co-op**:
   with your IP address and port 24680. That works on the same network, or over the internet if you forward
   **UDP port 24680** or all use a VPN such as Tailscale. Windows asks to allow the game through the firewall
   the first time you host directly.
-- **The lobby:** each player picks a weapon; the host picks the boss and starts the fight. Everyone gets a
+- **The lobby:** each player picks a weapon; the host picks the boss and the mode (Normal, Nightmare or Unhealing) and
+  starts the fight. Everyone gets a
   cape colour (red, blue, green, gold) and a name tag over their knight.
 - **In the fight:**
   - The boss has 75% more health for each extra knight.
@@ -83,8 +84,15 @@ From the title choose **Online co-op**:
 ## Menus and settings
 
 - **Title screen:** the camera circles the arena. Its buttons are Fight, Settings, Controls and Quit.
-- **Boss select:** Fight opens it. Pick the Mossbound Colossus, the Fallen Hunter or the Hollow Executioner (W/S, the arrows,
-  the D-pad or keys 1–3). Picking the other boss reloads the arena with it. Bosses you've beaten are marked "felled" (saved).
+- **Boss select:** Fight opens it. Pick the Mossbound Colossus, the Fallen Hunter or the Hollow Executioner, or the
+  **Boss Rush** (W/S, the arrows, the D-pad or keys 1–4). Picking another boss reloads the arena with it. Under the cards,
+  the **mode** switch picks how to fight:
+  - **Normal:** the fight as it was made.
+  - **Nightmare:** the boss wakes already in its second phase, with 35% more health, 30% harder blows and a quicker pace.
+  - **Unhealing:** no flasks; rally is the only way to win health back.
+  - **Boss Rush** runs all three in order, in the chosen mode. Your health comes back between bosses; your flasks don't.
+    Offline only.
+  Each card says which modes you've felled it in (saved).
 - **Loadout:** pick a weapon with W/S, the arrows, the D-pad or keys 1–4, and confirm with Enter, Space, a click or A.
   Retrying after a death or a win comes straight back here with your last pick and the same boss; Esc or B from
   there goes to the boss select, then the title.
@@ -401,7 +409,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 190 checks (add `-- hunter` or `-- executioner` to run only that boss's, in about a minute):
+The test runs 198 checks (add `-- hunter`, `-- executioner` or `-- modes` to run only those, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Movesets:** the cleaver's chain running to its finisher, the heavy follow-up, a light after a heavy carrying on
@@ -440,6 +448,9 @@ The test runs 190 checks (add `-- hunter` or `-- executioner` to run only that b
     its raise, parrying its real swing, and its sweep landing; feinting more after being shot at.
   - The sweep, the kick's knockdown, the chain spin catching a knight at 6.5 m and missing one at 10.5 m.
   - The mark with two knights: the extra damage, the HUD line, and a poise break ending it; its death.
+- **Modes:** Nightmare's health, damage and immediate phase two (golem) and harder hits (Hunter), Unhealing's empty
+  flask, the boss select's rush card and mode switch, and the boss rush running every boss in order with health
+  restored and flasks carried, then marking the rush felled.
 - **Menus:** settings saving to disk, title → boss select → loadout → fight, back between them, pause, back and
   resume, the pause menu after the fight ends, back from a post-fight loadout going to the boss select and then the
   title, and only the first ending getting a banner.

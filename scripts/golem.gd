@@ -753,6 +753,12 @@ func _on_impact(kind: StringName) -> void:
 
 # ------------------------------------------------------------------ phase two
 
+const NIGHTMARE_HEALTH := 1.35
+const NIGHTMARE_DAMAGE := 1.3
+const NIGHTMARE_PACE := 1.1
+var nightmare := false
+
+
 func _check_phase() -> void:
 	if phase == 1 and health > 0.0 and health <= max_health * phase_two_at:
 		_phase_pending = true
@@ -765,6 +771,19 @@ func _enter_phase_two() -> void:
 	_set_glow(2.2)
 	phase_changed.emit(2)
 	start_attack(&"Roar")
+
+
+## Nightmare mode: tougher, harder-hitting, faster, and into its second phase as soon as it wakes.
+## Call before the party scales its health (main.gd does, in _apply_mode()).
+func apply_nightmare() -> void:
+	nightmare = true
+	max_health *= NIGHTMARE_HEALTH
+	health = max_health
+	phase_two_speed *= NIGHTMARE_PACE
+	for hb in hitboxes.values():
+		hb.damage *= NIGHTMARE_DAMAGE
+	if not net_puppet:
+		awakened.connect(func() -> void: _phase_pending = true)  # replicas hear of phase two from the host
 
 
 ## Back to phase one, full health (the tests use this between checks).

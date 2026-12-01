@@ -25,5 +25,26 @@ const BOSSES := {
 }
 
 
+## Ways to fight them, picked on the boss select (and in the online lobby). Game.mode holds the pick.
+const MODE_ORDER: Array[StringName] = [&"normal", &"nightmare", &"unhealing"]
+const MODES := {
+	&"normal": {"name": "Normal", "blurb": "The fight as it was made."},
+	&"nightmare": {"name": "Nightmare",
+		"blurb": "It wakes already in its second phase, with 35% more health, 30% harder blows and a quicker pace."},
+	&"unhealing": {"name": "Unhealing", "blurb": "No flasks. Rally is the only way to win health back."},
+}
+## Boss Rush: every boss in ORDER, one after another, in the chosen mode. Your health comes back
+## between fights; your flasks don't. Offline only.
+const RUSH := {
+	"name": "Boss Rush",
+	"blurb": "All three, one after another. Your health comes back between them, but your flasks don't.",
+}
+
+## Bosses felled in a mode are remembered under a key: the boss's id ("rush" for the rush), plus
+## ":mode" for any mode but normal.
+static func felled_key(id: StringName, mode: StringName) -> StringName:
+	return id if mode == &"normal" else StringName("%s:%s" % [id, mode])
+
+
 static func index_of(id: StringName) -> int:
 	return maxi(ORDER.find(id), 0)

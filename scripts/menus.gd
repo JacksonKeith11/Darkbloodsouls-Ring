@@ -20,6 +20,7 @@ signal relay_host_requested(knight_name: String)
 signal relay_join_requested(knight_name: String, room_code: String)
 signal lobby_weapon_pressed
 signal lobby_boss_pressed
+signal lobby_mode_pressed
 signal lobby_start_pressed
 signal lobby_leave_pressed
 
@@ -43,6 +44,8 @@ var _lobby_code: Label
 var _lobby_list: VBoxContainer
 var _lobby_weapon: Button
 var _lobby_boss: Button
+var _lobby_mode: Button
+var _mode_button: Button
 var _lobby_start: Button
 var _restart_button: Button
 var _back_allowed := {}
@@ -179,6 +182,8 @@ func refresh_lobby() -> void:
 	_lobby_weapon.text = "Weapon: " + WeaponData.WEAPONS[WeaponData.ORDER[clampi(int(mine.weapon), 0, WeaponData.ORDER.size() - 1)]].name
 	_lobby_boss.text = "Boss: " + BossData.BOSSES[Net.boss_id].name
 	_lobby_boss.disabled = not Net.is_host()
+	_lobby_mode.text = "Mode: " + BossData.MODES[Net.mode].name
+	_lobby_mode.disabled = not Net.is_host()
 	_lobby_start.visible = Net.is_host()
 	_lobby_code.visible = Net.relay_code != ""
 	_lobby_code.text = Net.relay_code
@@ -336,25 +341,51 @@ func _build_boss_select() -> void:
 	var col := _screen(&"boss_select", 0.78)
 	col.custom_minimum_size = Vector2(660, 0)
 	col.add_child(_title("Choose your foe", 40))
-	for i in BossData.ORDER.size():
+	for i in BossData.ORDER.size() + 1:  # the bosses, then the boss rush
 		var button := Button.new()
 		button.text = _boss_text(i)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.custom_minimum_size = Vector2(660, 100)
+		button.custom_minimum_size = Vector2(660, 92)
 		button.add_theme_font_size_override("font_size", 17)
 		_style(button)
 		button.pressed.connect(_choose_boss.bind(i))
 		col.add_child(button)
 		_boss_buttons.append(button)
+	_mode_button = _button(col, "", cycle_mode, 660)
+	_mode_button.text = _mode_text()
+	_mode_button.add_theme_font_size_override("font_size", 16)
+	_mode_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mode_button.custom_minimum_size = Vector2(660, 56)
 	col.add_child(_text("W / S or arrows to choose  ·  Enter, Space or click to pick  ·  Esc back  ·  pad: D-pad, A, B", 15))
 
 
-## A boss's card: number, name (marked once you've felled it) and description.
+## The mode switch under the boss cards: Normal, Nightmare, Unhealing (Game.mode).
+func cycle_mode() -> void:
+	var i := (BossData.MODE_ORDER.find(Game.mode) + 1) % BossData.MODE_ORDER.size()
+	Game.mode = BossData.MODE_ORDER[i]
+	Sfx.play(&"ui_move")
+	_mode_button.text = _mode_text()
+	for k in _boss_buttons.size():
+		_boss_buttons[k].text = _boss_text(k)
+
+
+func _mode_text() -> String:
+	var m: Dictionary = BossData.MODES[Game.mode]
+	return "Mode:  %s   —   %s" % [m.name, m.blurb]
+
+
+## A boss's card (or, after the bosses, the boss rush's): number, name, which modes you've felled
+## it in, and its description.
 func _boss_text(i: int) -> String:
-	var id: StringName = BossData.ORDER[i]
-	var b: Dictionary = BossData.BOSSES[id]
-	var mark := "      — felled" if Game.felled.has(id) else ""
+	var rush := i >= BossData.ORDER.size()
+	var id: StringName = &"rush" if rush else BossData.ORDER[i]
+	var b: Dictionary = BossData.RUSH if rush else BossData.BOSSES[id]
+	var done := []
+	for m in BossData.MODE_ORDER:
+		if Game.felled.has(BossData.felled_key(id, m)):
+			done.append(String(BossData.MODES[m].name).to_lower())
+	var mark := ("      — felled (%s)" % ", ".join(done)) if not done.is_empty() else ""
 	return "%d   %s%s\n      %s" % [i + 1, b.name, mark, b.blurb]
 
 
@@ -548,5 +579,6 @@ func _build_lobby() -> void:
 	col.add_child(_lobby_list)
 	_lobby_weapon = _button(col, "Weapon", func() -> void: lobby_weapon_pressed.emit(), 620)
 	_lobby_boss = _button(col, "Boss", func() -> void: lobby_boss_pressed.emit(), 620)
+	_lobby_mode = _button(col, "Mode", func() -> void: lobby_mode_pressed.emit(), 620)
 	_lobby_start = _button(col, "Start the fight", func() -> void: lobby_start_pressed.emit(), 620)
 	_button(col, "Leave", func() -> void: lobby_leave_pressed.emit(), 620)

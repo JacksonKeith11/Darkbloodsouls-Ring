@@ -291,6 +291,20 @@ func _pick_target(delta: float) -> void:
 			_set_lock(best)
 
 
+## Nightmare mode: tougher, harder-hitting, quicker to decide, and frenzied as soon as it wakes.
+func apply_nightmare() -> void:
+	nightmare = true
+	max_health *= Golem.NIGHTMARE_HEALTH
+	health = max_health
+	damage_scale *= Golem.NIGHTMARE_DAMAGE
+	think_interval *= 1.0 / Golem.NIGHTMARE_PACE
+	if not net_puppet:
+		awakened.connect(func() -> void: _phase_pending = true)
+
+
+var nightmare := false
+
+
 func _wake() -> void:
 	_awake = true
 	_set_lock(target)

@@ -36,12 +36,20 @@ var players: Array[Player] = []
 ## The boss of this fight (the Golem, or whichever BossData entry Game.boss_id names).
 var boss: Node3D
 var boss_id := &"golem"
+## A boss rush (Game.rush, offline): which boss of BossData.ORDER is up, and where they stand.
+var rush_stage := 0
+var _boss_home := Vector3.ZERO
 @onready var camera_rig: CameraRig = $CameraRig
 
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+	if Net.active:
+		Game.rush = false  # the rush is offline only
+	if Game.rush:
+		Game.boss_id = BossData.ORDER[0]
+	_boss_home = $Golem.position
 	boss = _spawn_boss()
 	players = [player]
 	Game.local_player = player
@@ -49,11 +57,12 @@ func _ready() -> void:
 	_online_fight = online_fight
 	if online_fight:
 		_setup_online()
+	_apply_mode()
 	_bind_party()
 	hud.bind_boss(boss)
 	hud.bind_party(players)
 	hud.retry_ready.connect(func() -> void: _can_retry = true)
-	boss.died.connect(func() -> void: _end_fight(true))
+	boss.died.connect(_on_boss_died)
 	Net.session_ended.connect(_on_session_ended)
 	Net.roster_changed.connect(_on_roster_changed)
 	menus.start_pressed.connect(_to_boss_select)
@@ -70,6 +79,9 @@ func _ready() -> void:
 	menus.relay_join_requested.connect(_on_relay_join_requested)
 	menus.lobby_weapon_pressed.connect(func() -> void: menus.show_loadout(Game.weapon_index))
 	menus.lobby_boss_pressed.connect(_on_lobby_boss)
+	menus.lobby_mode_pressed.connect(func() -> void:
+		var i := (BossData.MODE_ORDER.find(Net.mode) + 1) % BossData.MODE_ORDER.size()
+		Net.set_mode(BossData.MODE_ORDER[i]))
 	menus.lobby_start_pressed.connect(func() -> void: Net.start_fight())
 	menus.lobby_leave_pressed.connect(func() -> void: Net.leave())
 	if online_fight:
@@ -120,6 +132,70 @@ func _spawn_boss() -> Node3D:
 	return b
 
 
+## The fight mode (Game.mode, shared online): Nightmare toughens the boss, Unhealing takes the flasks.
+func _apply_mode() -> void:
+	match Game.mode:
+		&"nightmare":
+			if boss.has_method("apply_nightmare"):
+				boss.apply_nightmare()
+		&"unhealing":
+			for k in players:
+				k.max_flasks = 0
+				k.flasks = 0
+				k.flasks_changed.emit(0)
+
+
+## The boss fell: the fight is won, or in a boss rush, the next one comes.
+func _on_boss_died() -> void:
+	if Game.rush and rush_stage < BossData.ORDER.size() - 1 and phase == Phase.FIGHT:
+		_next_rush_boss()
+	else:
+		_end_fight(true)
+
+
+## Boss rush: a breath, then the next boss stands where the last one did. The knights get their
+## health back; their flasks stay as they are. A tween rather than an awaited timer, so a reload
+## mid-wait can't run it on a freed scene.
+func _next_rush_boss() -> void:
+	rush_stage += 1
+	hud.show_interlude("GREAT ENEMY FELLED", "%d of %d" % [rush_stage, BossData.ORDER.size()])
+	var t := create_tween()
+	t.tween_interval(RUSH_BREATHER)
+	t.tween_callback(func() -> void:
+		if phase != Phase.FIGHT:
+			return
+		var old := boss
+		var id: StringName = BossData.ORDER[rush_stage]
+		var b: Node3D = load(BossData.BOSSES[id].scene).instantiate()
+		b.name = String(id).capitalize()
+		b.position = _boss_home
+		if "target" in b:
+			b.target = player
+		add_child(b)
+		if b is Player:
+			b.model.rotation.y = PI
+			b.reset_physics_interpolation()
+		boss = b
+		boss_id = id
+		for k in players:
+			if k.lock_target == old:
+				k.lock_target = null
+			k.health = k.max_health
+			k.rally = 0.0
+			k.health_changed.emit(k.health, k.max_health)
+			k.rally_changed.emit(0.0)
+		old.queue_free()
+		_apply_mode()
+		_bind_party()
+		hud.bind_boss(boss)
+		boss.died.connect(_on_boss_died)
+		boss.ai_enabled = true)
+
+
+## Seconds between one boss of a rush falling and the next standing.
+const RUSH_BREATHER := 4.0
+
+
 ## Hand the party to the boss and scale its health to it. Call again when the party changes.
 func _bind_party() -> void:
 	for k in players:
@@ -154,7 +230,7 @@ func _end_fight(victory: bool) -> void:
 		return
 	phase = Phase.OVER
 	if victory:
-		Game.mark_felled(boss_id)
+		Game.mark_felled(BossData.felled_key(&"rush" if Game.rush else boss_id, Game.mode))
 	hud.show_outcome(victory)
 
 
@@ -165,11 +241,14 @@ func _to_boss_select() -> void:
 
 
 ## Same boss: on to the loadout. Another boss: reload the arena with it, straight to the loadout.
+## The card after the bosses is the boss rush, which starts from the first boss.
 func _on_boss_chosen(index: int) -> void:
-	var id: StringName = BossData.ORDER[index]
-	if id == boss_id:
+	var rush := index >= BossData.ORDER.size()
+	var id: StringName = BossData.ORDER[0] if rush else BossData.ORDER[index]
+	if id == boss_id and rush == Game.rush and rush_stage == 0:
 		_to_loadout()
 		return
+	Game.rush = rush
 	Game.boss_id = id
 	Game.skip_title = true
 	get_tree().paused = false
