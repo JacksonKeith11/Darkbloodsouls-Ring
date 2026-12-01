@@ -70,6 +70,9 @@ The Executioner extends `Golem` (see [executioner.md](executioner.md)). What a s
 - **`_attack_extra(a, frame, delta)`:** called every frame of an attack after the windows are set, for
   motion the table can't describe (the chain spin).
 - **`_death_motion()`:** what the body does when it dies.
+- **`_hit_scale(hurt, from)`:** multipliers (damage, poise) on a hit by where it struck, applied in
+  `take_hit()` before a replica forwards it. Each hurtbox carries its def's `"tag"` as meta (`get_meta("tag")`),
+  so a subclass can tell a weak spot apart (the Clockwork Knight's shield and key, [clockwork.md](clockwork.md)).
 - **`apply_nightmare()`** (Nightmare mode, called by `main.gd` before the party scaling): health ×1.35,
   hitbox damage ×1.3, phase-two pace ×1.1, and `_phase_pending` set when it wakes (host only; replicas get
   phase two from the host). The Hunter has its own version (damage_scale, think_interval).

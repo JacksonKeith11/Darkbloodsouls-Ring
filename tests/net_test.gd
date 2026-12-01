@@ -1,6 +1,6 @@
 extends Node
 ## Online co-op checks: a real host and a real client on this machine, over ENet on localhost.
-## Run both with tools/net-test.sh [golem|hunter|executioner] (about a minute each). Each process runs
+## Run both with tools/net-test.sh [golem|hunter|executioner|clockwork] (about a minute each). Each process runs
 ## this scene with `-- host <boss>` or `-- client <boss>`, prints PASS/FAIL lines and exits
 ## with its failure count. They run in real time (no --fixed-fps): two free-running headless
 ## processes would simulate at different speeds, while the network runs at wall-clock pace.
@@ -259,7 +259,11 @@ func _client_hunter(me: Player) -> void:
 
 
 func _slam(g: Golem) -> StringName:
-	return &"Overhead" if g is Executioner else &"Slam"
+	if g is Executioner:
+		return &"Overhead"
+	if g is ClockworkKnight:
+		return &"Thrust"
+	return &"Slam"
 
 
 func _place_in_front(k: Player, b: Node3D, dist: float) -> void:

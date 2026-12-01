@@ -1,7 +1,8 @@
 # Darkbloodsouls Ring
 
-A Godot 4.7 soulslike boss-fight prototype: a knight against three bosses, the Mossbound Colossus (a stone
-golem), the Fallen Hunter (a knight with your own tools) and the Hollow Executioner (a headsman who feints).
+A Godot 4.7 soulslike boss-fight prototype: a knight against four bosses, the Mossbound Colossus (a stone
+golem), the Fallen Hunter (a knight with your own tools), the Hollow Executioner (a headsman who feints) and the
+Clockwork Knight (a brass automaton behind a tower shield).
 It has trick weapons with two forms each in the style of Bloodborne, and rally: hit back quickly to
 win back health you just lost. It also has rolling and backstepping with invincibility frames, lock-on,
 stamina, chargeable heavy attacks, a healing flask, and a poise meter that drops the boss to one knee
@@ -84,13 +85,13 @@ From the title choose **Online co-op**:
 ## Menus and settings
 
 - **Title screen:** the camera circles the arena. Its buttons are Fight, Settings, Controls and Quit.
-- **Boss select:** Fight opens it. Pick the Mossbound Colossus, the Fallen Hunter or the Hollow Executioner, or the
-  **Boss Rush** (W/S, the arrows, the D-pad or keys 1–4). Picking another boss reloads the arena with it. Under the cards,
+- **Boss select:** Fight opens it. Pick the Mossbound Colossus, the Fallen Hunter, the Hollow Executioner or the
+  Clockwork Knight, or the **Boss Rush** (W/S, the arrows, the D-pad or keys 1–5). Picking another boss reloads the arena with it. Under the cards,
   the **mode** switch picks how to fight:
   - **Normal:** the fight as it was made.
   - **Nightmare:** the boss wakes already in its second phase, with 35% more health, 30% harder blows and a quicker pace.
   - **Unhealing:** no flasks; rally is the only way to win health back.
-  - **Boss Rush** runs all three in order, in the chosen mode. Your health comes back between bosses; your flasks don't.
+  - **Boss Rush** runs all four in order, in the chosen mode. Your health comes back between bosses; your flasks don't.
     Offline only.
   Each card says which modes you've felled it in (saved).
 - **Loadout:** pick one of seven weapons with W/S, the arrows, the D-pad or keys 1–7, and confirm with Enter, Space, a click or A.
@@ -357,6 +358,32 @@ A towering headsman in an iron cage hood, with a crescent axe. It's slow to turn
   and it hunts nobody else, for 12 s or until it's staggered: a parry or a poise break by anyone ends the mark.
   The marked knight sees "Marked for execution" and a red ring over their head; teammates see it by their name.
 
+### The Clockwork Knight (1250 HP)
+
+A brass automaton knight, 2.9 m tall, with a clock dial on its chest, a tower shield and a long sword. A winding
+key turns in its back.
+
+- **The shield:** between attacks (and through its thrust, bash and charge) blows from in front are blocked: 15% of
+  the damage and no poise damage. An unarmoured swing that meets the shield **rebounds**, a short stagger. Bait its
+  swings, hit it during the others, or go round it.
+- **The key:** it winds tighter as the fight goes on, and the tighter it's wound, the faster it moves (up to 30%
+  faster after 45 s). Striking the key in its back does 1.5× damage and 2.5× poise damage, and a poise break
+  unwinds it. It doesn't like you behind it: expect a spin or a bash.
+
+| Attack | When | Tells | Live frames (30 fps) | Damage |
+|---|---|---|---|---|
+| Thrust | up to 4.6 m, in front | Draws back behind the shield, then lunges. Parry 10–19. May chain into a sweep | 22–30 | 40 |
+| Sweep | up to 3.8 m, 60° either side | Cocks the sword back to the right. Parry 14–23. May chain into a thrust | 26–34 | 40 |
+| Shield bash | up to 2.8 m | Loads the shield back | 13–18 | 30 (knockdown) |
+| Three cuts | up to 4.4 m | High-right, backhand, overhead; each can hit. Parry the third, 44–52 | 11–16, 31–36, 55–61 | 40 each |
+| Charge | 6–16 m | Crouches behind the shield with the sword levelled. Parry 8–18 | 20–52 | 36 (knockdown) |
+| Steam burst (phase two) | up to 5 m, all round | Gathers in, the dial swelling | 42–46 | 40 (knockdown) |
+| Spin (phase two) | up to 4.2 m, all round | Two full turns with the sword held out | 20–80 | 40 |
+
+- **Poise** is 130, and a break drops it to one knee, open to the 280 critical hit.
+- **Phase two** (at half health) **overclocks** it: it vents steam, winds to the limit for good, and adds the steam
+  burst and the spin.
+
 ## Tuning
 
 Almost everything is an exported variable. Select the Player or Golem node in `scenes/main.tscn` (or the root
@@ -379,11 +406,13 @@ scenes/player.tscn      the knight: model, body collider, hurtbox
 scenes/golem.tscn       the golem model and its body collider
 scenes/hunter.tscn      the Fallen Hunter: the knight on the enemy layers, hitting the player's hurtbox
 scenes/executioner.tscn the Hollow Executioner's model and body collider
+scenes/clockwork.tscn   the Clockwork Knight's model and body collider
 scripts/player.gd       movement, roll/backstep/sprint, stamina, weapons and transforms, rally, flask, critical, lock-on, hit reactions
 scripts/weapon_data.gd  the seven trick weapons: both forms' movesets, reach, hitboxes, rally, skills
 scripts/golem.gd        AI, attacks, poise and stagger, bone-attached hit/hurtboxes, death
 scripts/hunter.gd       the Fallen Hunter: player.gd driven by an AI, with a boss's flinches, poise, kneel and frenzy
 scripts/executioner.gd  the Hollow Executioner: golem.gd with its own moves, the feint, the chain spin and the mark
+scripts/clockwork.gd    the Clockwork Knight: golem.gd with its own moves, the shield, the winding key and the overclock
 scripts/boss_data.gd    the bosses on the boss select screen and their scenes
 scripts/net.gd          online sessions: hosting, joining, the lobby's roster, starting a fight together (autoload "Net")
 scripts/knight_net.gd   a knight's link online: snapshots and moves to the other machines, replicas replaying them
@@ -410,6 +439,7 @@ assets/knight/          knight.glb and the Blender script that builds, rigs and 
 assets/weapons/         weapons.glb (all fourteen forms, the off-hand dagger and the pistol) and its Blender script
 assets/golem/           golem.glb and its Blender script (plus render.py for previews)
 assets/executioner/     executioner.glb and its Blender script
+assets/clockwork/       clockwork.glb and its Blender script
 assets/arena/           arena.glb (steps, columns, lintels, parapet, braziers, spires, rubble) and its Blender script
 assets/sfx/             the generated sound effects
 tools/make_sounds.py    synthesises assets/sfx (standard-library Python)
@@ -432,7 +462,7 @@ Physics layers: 1 world, 2 player body, 3 enemy body, 4 player hurtbox, 5 enemy 
 godot --headless --fixed-fps 60 res://tests/combat_test.tscn
 ```
 
-The test runs 216 checks (add `-- hunter`, `-- executioner` or `-- modes` to run only those, in about a minute):
+The test runs 233 checks (add `-- hunter`, `-- executioner`, `-- clockwork` or `-- modes` to run only those, in about a minute):
 - **Dodging:** well-timed and early rolls, the backstep, and the quickstep (direction, distance, length,
   back when neutral, forward still rolling, the two-handed version, dodging the slam, and the golem counting it).
 - **Movesets:** the cleaver's chain running to its finisher, the heavy follow-up, a light after a heavy carrying on
@@ -475,6 +505,10 @@ The test runs 216 checks (add `-- hunter`, `-- executioner` or `-- modes` to run
     its raise, parrying its real swing, and its sweep landing; feinting more after being shot at.
   - The sweep, the kick's knockdown, the chain spin catching a knight at 6.5 m and missing one at 10.5 m.
   - The mark with two knights: the extra damage, the HUD line, and a poise break ending it; its death.
+- **Clockwork Knight:** its boxes and the key, the shield blocking a front blow (a fraction, no poise) and the key's
+  1.5× damage and 2.5× poise, a swing rebounding off the shield but landing from behind, each move landing (thrust,
+  sweep, bash and its knockdown, the three cuts hitting more than once, the charge), the thrust's tell and parry,
+  winding faster and unwinding on a poise break, phase two's burst and spin, and its death.
 - **Modes:** Nightmare's health, damage and immediate phase two (golem) and harder hits (Hunter), Unhealing's empty
   flask, the boss select's rush card and mode switch, and the boss rush running every boss in order with health
   restored and flasks carried, then marking the rush felled.
@@ -508,6 +542,7 @@ blender -b -P assets/knight/source/build_knight.py -- /tmp/knight && cp /tmp/kni
 blender -b -P assets/weapons/source/build_weapons.py -- /tmp/weapons && cp /tmp/weapons/weapons.glb assets/weapons/
 blender -b -P assets/golem/source/build_golem.py -- /tmp/golem && cp /tmp/golem/golem.glb assets/golem/
 blender -b -P assets/executioner/source/build_executioner.py -- /tmp/executioner && cp /tmp/executioner/executioner.glb assets/executioner/
+blender -b -P assets/clockwork/source/build_clockwork.py -- /tmp/clockwork && cp /tmp/clockwork/clockwork.glb assets/clockwork/
 blender -b -P assets/arena/source/build_arena.py -- /tmp/arena && cp /tmp/arena/arena.glb assets/arena/
 ```
 

@@ -172,6 +172,8 @@ const TWIN := "_b"
 @export var combo_from := 0.4
 ## A roll can cancel a swing this long after its live frames end.
 @export var roll_cancel_after := 0.08
+## How long a swing that bounces off a shield staggers you.
+@export var deflect_time := 0.45
 ## Sprinting faster than this, an attack press is the form's sprint attack (a leap).
 @export var sprint_attack_speed := 6.0
 ## While winding up, the stick can still turn the swing this fast (radians a second) when not
@@ -1583,6 +1585,18 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	elif hitbox.stagger >= 1:
 		_stagger(stagger_time, &"Hit")
 	return true
+
+
+## A shield turned the blow aside (the Clockwork Knight's): an unarmoured swing rebounds, a short
+## stagger. Armoured moves push through (the shield still takes most of the damage).
+func deflect() -> void:
+	if state != State.ATTACK or int(_move.get("armor", 0)) > 0:
+		return
+	sword_hitbox.active = false
+	Sfx.play(&"metal_clank", self, 0.0, 0.1)
+	Fx.burst(get_tree().current_scene, sword_hitbox.global_position, &"sparks", Vector3.UP)
+	_knockback = -_facing() * 2.5
+	_stagger(deflect_time, &"Hit")
 
 
 ## Hyper armour: during the windup and live frames of a move with `armor`, a hit with a stagger at

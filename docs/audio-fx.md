@@ -18,7 +18,8 @@
   volume is bus 0.
 - **Bosses' sounds:** each boss maps its slots to names in its `sounds` dictionary (see
   [golem.md](golem.md)). The Executioner's are `exec_growl` (a low metallic snarl), `chain_rattle` (its
-  windups) and `metal_clank_1`–`3` (hits on its armour).
+  windups) and `metal_clank_1`–`3` (hits on its armour). The Clockwork Knight's: `gear_ratchet` (its key
+  winding, the windup tell), `steam_hiss` (the charge and the overclock) and `clock_chime` (waking, death).
 
 ## Music
 
@@ -27,7 +28,8 @@
   snare) placed on a loop buffer that wraps notes round the end, so the loop has no seam. Seeded: the same
   every run. About 40 s to generate. Godot imports them QOA-compressed (about 290 KB each).
 - **Tracks:** `title`, and per boss a base stem plus a phase-two stem (`golem` / `golem_p2`, `hunter`,
-  `executioner`). `BossData` names each boss's track (`music`).
+  `executioner`, `clockwork`: a ticking clock, a music box and brass, with drums, brass stabs and a choir in
+  phase two). `BossData` names each boss's track (`music`).
 - **Playing** (autoload `Music`, `scripts/music.gd`, on the `Music` bus with its own volume setting):
   `play(track)` crossfades (and does nothing if that track is already playing), `set_intensity(on)` fades
   the phase-two stem in or out (both stems start together, so they stay in step), `stop()`. Looping is set

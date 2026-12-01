@@ -4,7 +4,7 @@ extends RefCounted
 ## the golem stands in scenes/main.tscn; the golem is the default, so the tests and a fresh
 ## game start against it.
 
-const ORDER: Array[StringName] = [&"golem", &"hunter", &"executioner"]
+const ORDER: Array[StringName] = [&"golem", &"hunter", &"executioner", &"clockwork"]
 
 const BOSSES := {
 	&"golem": {
@@ -25,6 +25,12 @@ const BOSSES := {
 		"scene": "res://scenes/executioner.tscn",
 		"music": &"executioner",
 	},
+	&"clockwork": {
+		"name": "The Clockwork Knight",
+		"blurb": "A brass automaton behind a tower shield. Swings that meet the shield bounce off. It winds faster as the fight goes on; strike the key in its back.",
+		"scene": "res://scenes/clockwork.tscn",
+		"music": &"clockwork",
+	},
 }
 
 
@@ -40,7 +46,7 @@ const MODES := {
 ## between fights; your flasks don't. Offline only.
 const RUSH := {
 	"name": "Boss Rush",
-	"blurb": "All three, one after another. Your health comes back between them, but your flasks don't.",
+	"blurb": "All four, one after another. Your health comes back between them, but your flasks don't.",
 }
 
 ## Bosses felled in a mode are remembered under a key: the boss's id ("rush" for the rush), plus

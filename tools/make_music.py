@@ -13,6 +13,8 @@ that run past the end wrap round to the start, so it repeats without a seam.
                         two adds a high countermelody, snares and timpani
   executioner, ..._p2   the Hollow Executioner: organ and a tolling bell; phase two adds a choir,
                         a faster bell and timpani rolls
+  clockwork, ..._p2     the Clockwork Knight: a ticking clock, a music-box ostinato and a low brass
+                        bass; phase two adds drums, snares, brass stabs and a choir
 
 A boss's two files are stems of one piece: scripts/music.gd plays them together and fades the
 _p2 stem in when phase two begins. scripts/music.gd lists the names.
@@ -288,8 +290,53 @@ def executioner():
     save("executioner_p2", p2)
 
 
+def tick(rng, high):
+    """A clock's tick (or tock): a short woody click."""
+    n = int(0.06 * SR)
+    f = 1900 if high else 1400
+    return [(math.sin(TAU * f * i / SR) * 0.6 + rng.uniform(-1, 1) * 0.4) * math.exp(-i / SR / 0.008) for i in range(n)]
+
+
+def clockwork():
+    rng = random.Random(5)
+    base, p2 = track(), track()
+    beat = 0.6  # 100 bpm
+    prog = [["A2", "C3", "E3"], ["F2", "A2", "C3"], ["G2", "B2", "D3"], ["E2", "G#2", "B2"]]
+    box_pattern = [0, 2, 1, 2, 0, 2, 1, 2]  # the music box's arpeggio, in eighths
+    t = 0.0
+    k = 0
+    while t < LOOP - 1e-6:
+        put(base, tick(rng, k % 2 == 0), t, 0.35)  # tick, tock on the eighths
+        t += beat / 2
+        k += 1
+    for c_i in range(4):
+        c = prog[c_i % 4]
+        fs = chord(c)
+        t0 = c_i * 8.0
+        n8 = int(8.0 / (beat / 2))
+        for e in range(n8):
+            put(base, bell(fs[box_pattern[e % 8]] * 4, 1.2, 0.7), t0 + e * beat / 2, 0.12)
+        for b_ in range(int(8.0 / beat)):
+            put(base, brass(fs[0] / 2, beat * 0.9), t0 + b_ * beat, 0.4)
+        for f in fs:
+            put(base, pad(f * 2, 8.3, 0.2, rng), t0, 0.12)
+        # phase two: drums on the beat, snares on the backbeat, brass stabs, a choir
+        for b_ in range(int(8.0 / beat)):
+            put(p2, drum(rng, 0.8, 100, 50, 0.2, 0.4), t0 + b_ * beat, 0.6)
+            if b_ % 2 == 1:
+                put(p2, snare(rng), t0 + b_ * beat, 0.35)
+            if b_ % 4 == 0:
+                for f in fs:
+                    put(p2, brass(f, 0.35), t0 + b_ * beat, 0.3)
+        for f in fs:
+            put(p2, choir(f * 2, 8.2, rng), t0, 0.25)
+    save("clockwork", base)
+    save("clockwork_p2", p2)
+
+
 if __name__ == "__main__":
     title()
     golem()
     hunter()
     executioner()
+    clockwork()

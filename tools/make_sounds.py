@@ -309,6 +309,30 @@ def build_all():
                                      (highpass(env(noise(0.04, rng), 0.0005, 0.01), 2500), 0.6, 0),
                                      (thump(0.2, 130, 70, 0.05), 0.5, 0)))
 
+    # --- the Clockwork Knight
+    # its key winding: a run of sharp ratchet clicks, quickening (the tell before its attacks)
+    rng = random.Random(60)
+    ratchet = [0.0] * int(0.6 * SR)
+    t = 0.0
+    gap = 0.07
+    while t < 0.55:
+        click = mix((ping(0.05, [rng.uniform(2800, 3400), rng.uniform(6000, 7000)], 0.008, rng), 0.8, 0),
+                    (highpass(env(noise(0.012, rng), 0.0003, 0.003), 3000), 0.5, 0))
+        start = int(t * SR)
+        for i, v in enumerate(click):
+            if start + i < len(ratchet):
+                ratchet[start + i] += v
+        t += gap
+        gap = max(0.03, gap * 0.88)
+    save("gear_ratchet", ratchet)
+    # steam venting (the charge and the overclock): a hiss that swells and fades
+    rng = random.Random(61)
+    save("steam_hiss", swell(highpass(lowpass(noise(1.4, rng), 6000), 900), 0.2))
+    # a clock's chime as it wakes and as it dies: two bell tones a fourth apart
+    rng = random.Random(62)
+    save("clock_chime", mix((ping(2.2, [523, 1046, 1310, 2093], 0.7, rng), 0.7, 0),
+                            (ping(2.2, [392, 784, 980, 1568], 0.7, rng), 0.7, 0.35)))
+
 
 if __name__ == "__main__":
     build_all()

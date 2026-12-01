@@ -294,6 +294,7 @@ func _build_boxes() -> void:
 		hu.collision_layer = 16  # enemy_hurtbox
 		hu.collision_mask = 0
 		hu.damage_multiplier = d.get("mult", 1.0)
+		hu.set_meta("tag", StringName(d.get("tag", "")))  # a subclass can tell its parts apart (_hit_scale)
 		hu.position = d.offset
 		hu.add_child(_shape(d.radius, d.height))
 		attach.call(d.bone).add_child(hu)
@@ -809,9 +810,10 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 	if hitbox.token != 0 and hitbox.token == _last_hit_token:
 		return false
 	_last_hit_token = hitbox.token
-	var damage := hitbox.damage * hurt.damage_multiplier
-	var poise_damage := hitbox.poise_damage * hurt.damage_multiplier
 	var from := hitbox.source.global_position if hitbox.source else hitbox.global_position
+	var scale := _hit_scale(hurt, from)
+	var damage := hitbox.damage * hurt.damage_multiplier * scale.x
+	var poise_damage := hitbox.poise_damage * hurt.damage_multiplier * scale.y
 	if net_puppet:
 		# a replica: show the hit, and let the host's golem take it
 		_flash()
@@ -819,6 +821,12 @@ func take_hit(hitbox: Hitbox, hurt: Hurtbox) -> bool:
 		net.forward_hit(damage, poise_damage, hitbox.stagger, hitbox.token, from, String(hitbox.source.name) if hitbox.source else "")
 		return true
 	return _apply_hit(damage, poise_damage, from, hitbox.source)
+
+
+## Multipliers on a hit's damage (x) and poise damage (y) by where it struck (a subclass's shield or
+## weak spot). Runs on the attacker's machine, before a replica forwards the hit.
+func _hit_scale(_hurt: Hurtbox, _from: Vector3) -> Vector2:
+	return Vector2.ONE
 
 
 ## (Host) a hit a client's knight landed on its replica.

@@ -25,6 +25,11 @@ func _ready() -> void:
 		print("RESULT: %d failure(s)" % failures)
 		get_tree().quit(failures)
 		return
+	if "clockwork" in OS.get_cmdline_user_args():
+		await _clockwork_checks()
+		print("RESULT: %d failure(s)" % failures)
+		get_tree().quit(failures)
+		return
 	if "modes" in OS.get_cmdline_user_args():
 		await _mode_checks()
 		print("RESULT: %d failure(s)" % failures)
@@ -965,10 +970,192 @@ func _ready() -> void:
 
 	await _hunter_checks()
 	await _executioner_checks()
+	await _clockwork_checks()
 	await _mode_checks()
 
 	print("RESULT: %d failure(s)" % failures)
 	get_tree().quit(failures)
+
+
+# ------------------------------------------------------------------ the Clockwork Knight
+
+var cw_main: Node3D
+var cw: ClockworkKnight
+var cp: Player
+
+
+## The Clockwork Knight guarding at its spawn, the player `distance` from it (in front, or behind
+## at its key), both whole.
+func _creset(distance: float, behind := false) -> void:
+	cw.ai_enabled = false
+	cw.start_attack(&"Thrust")  # cancel whatever it was doing
+	cw._enter(Golem.State.RECOVER)
+	cw._recover_for = 999.0
+	cw._in_critical = false
+	cw._current = &""
+	cw.force_chain = 0.0
+	for hb in cw.hitboxes.values():
+		hb.active = false
+	cw.anim.play(&"Idle", 0.0)
+	cw.global_position = Vector3(0, 0, -4)
+	cw.velocity = Vector3.ZERO
+	cw.rotation.y = PI
+	cw.model.position = Vector3.ZERO
+	cw.reset_fight()
+	cw.tension = 0.0
+	cp.equip(&"holy_sword")
+	cp.health = cp.max_health
+	cp.stamina = cp.max_stamina
+	cp.bullets = cp.max_bullets
+	cp._last_hit_token = -1
+	cp._buffered = &""
+	var fwd: Vector3 = cw._forward() * (-1.0 if behind else 1.0)
+	for settle in 2:
+		cp._enter(Player.State.MOVE)
+		cp.velocity = Vector3.ZERO
+		cp.global_position = cw.global_position + fwd * distance
+		cp.model.rotation.y = atan2(fwd.x, fwd.z)
+		cp.camera_rig.yaw.rotation.y = cp.model.rotation.y
+		cp.reset_physics_interpolation()
+		cw.reset_physics_interpolation()
+		await _frames(8)
+
+
+func _cw_frame(f: float) -> void:
+	for i in 600:
+		if cw.anim.current_animation_position * Golem.FPS >= f:
+			return
+		await _frames(1)
+
+
+func _clockwork_checks() -> void:
+	Game.boss_id = &"clockwork"
+	Game.skip_title = false
+	cw_main = load("res://scenes/main.tscn").instantiate()
+	cw_main.start_menus = false
+	add_child(cw_main)
+	await _frames(5)
+	cw = cw_main.boss as ClockworkKnight
+	cp = cw_main.player
+	_check(cw != null and cw_main.hud.boss_label.text == "The Clockwork Knight", "choosing the Clockwork Knight puts it in the arena")
+	if cw == null:
+		return
+	cw.ai_enabled = false
+	var keys := cw.hurtboxes.filter(func(h: Hurtbox) -> bool: return h.get_meta("tag", &"") == &"key")
+	_check(cw.hurtboxes.size() == 13 and keys.size() == 1 and cw.hitboxes.size() == 6 and cw.hit_kind == &"metal",
+		"it builds 13 hurtboxes (one its winding key) and 6 hitboxes, and rings like metal")
+
+	# the shield: from in front, while it guards, a blow does a fraction and no poise damage
+	await _creset(3.0)
+	var chest: Hurtbox = cw.hurtboxes[0]
+	var key: Hurtbox = keys[0]
+	var blow := Hitbox.new()
+	blow.damage = 20.0
+	blow.poise_damage = 10.0
+	blow.stagger = 1
+	blow.source = cp
+	add_child(blow)
+	blow.global_position = cp.global_position + Vector3.UP
+	var hp := cw.health
+	var poise := cw.poise
+	blow.token = 3001
+	cw.take_hit(blow, chest)
+	var front_dmg := hp - cw.health
+	var front_poise := poise - cw.poise
+	_check(cw.shield_up() and front_dmg <= 20.0 * cw.blocked_damage + 0.01 and front_poise == 0.0,
+		"the tower shield blocks blows from in front: %.0f of 20 damage, no poise damage" % front_dmg)
+	# the key: from behind it, a blow to the key does extra damage and shakes its poise
+	await _creset(1.6, true)
+	blow.global_position = cp.global_position + Vector3.UP
+	hp = cw.health
+	poise = cw.poise
+	blow.token = 3002
+	cw.take_hit(blow, key)
+	_check(is_equal_approx(hp - cw.health, 30.0) and is_equal_approx(poise - cw.poise, 25.0),
+		"striking the winding key does 1.5x damage (%.0f) and 2.5x poise damage (%.0f)" % [hp - cw.health, poise - cw.poise])
+	blow.queue_free()
+	# a real swing at the shield rebounds; from behind it lands
+	await _creset(2.0)
+	hp = cw.health
+	cp.request(&"attack")
+	var deflected := false
+	for i in 60:
+		await _frames(1)
+		if cp.state == Player.State.STAGGER:
+			deflected = true
+	_check(deflected and hp - cw.health < 38.0 * 0.5, "a sword swung at the shield bounces off (%.0f damage)" % (hp - cw.health))
+	await _creset(1.8, true)
+	hp = cw.health
+	cp.request(&"attack")
+	await _seconds(0.8)
+	_check(hp - cw.health >= 30.0 and cp.state != Player.State.STAGGER, "from behind, the same swing lands (%.0f)" % (hp - cw.health))
+
+	# its moves land where they should
+	for t in [[&"Thrust", 3.6, 1.6], [&"Sweep", 2.8, 1.8], [&"Bash", 2.0, 1.2], [&"Charge", 9.0, 2.6]]:
+		await _creset(t[1])
+		cw.start_attack(t[0])
+		await _seconds(t[2])
+		_check(cp.health < cp.max_health, "the %s lands from %.1f m (%.0f)" % [t[0], t[1], cp.max_health - cp.health])
+	await _creset(2.0)
+	cw.start_attack(&"Bash")
+	await _seconds(0.9)
+	_check(cp._stagger_anim == &"Knockdown", "the shield bash knocks you down")
+	await _creset(3.0)
+	cp.max_health = 10000.0
+	cp.health = cp.max_health
+	var cuts := [0]
+	var on_hurt := func(v: float, _m: float) -> void: cuts[0] += 1
+	cp.health_changed.connect(on_hurt)
+	cw.start_attack(&"Triple")
+	await _seconds(3.6)
+	cp.health_changed.disconnect(on_hurt)
+	cp.max_health = 100.0
+	cp.health = cp.max_health
+	_check(cuts[0] >= 2, "the three-cut combo can hit more than once (%d hits)" % cuts[0])
+
+	# the parry: its sword's fuller and dial flare in the thrust's windup, and a shot then staggers it
+	await _creset(4.5)
+	cw.start_attack(&"Thrust")
+	await _cw_frame(14.0)
+	var tell := cw.glow_level()
+	await _creset(4.5)
+	cp.toggle_lock()
+	cw.start_attack(&"Thrust")
+	await _cw_frame(18.0 - cp.shoot_fire_at * 30.0)
+	cp.request(&"shoot")
+	await _seconds(0.4)
+	_check(tell > 2.0 and cw.state == Golem.State.STAGGERED, "its tell flares in the thrust's windup, and a shot then parries it")
+	cp.toggle_lock()
+
+	# the key winds it up: faster when tight; a poise break unwinds it
+	await _creset(5.0)
+	var slack := cw._speed()
+	cw.tension = 1.0
+	var tight := cw._speed()
+	cw._break_poise()
+	_check(tight > slack * 1.25 and cw.tension == 0.0, "wound tight it moves faster (x%.2f); a poise break unwinds it" % (tight / slack))
+	await _seconds(0.5)
+
+	# phase two: the steam burst and the spin
+	for t in [[&"Burst", 3.0, 2.0], [&"Spin", 2.6, 2.4]]:
+		await _creset(t[1])
+		cw.phase = 2
+		cw.start_attack(t[0])
+		await _seconds(t[2])
+		_check(cp.health < cp.max_health, "phase two's %s catches you at %.1f m (%.0f)" % [t[0], t[1], cp.max_health - cp.health])
+
+	# felled
+	var felled_before: Dictionary = Game.felled.duplicate()
+	await _creset(4.0)
+	cw.health = 1.0
+	cw._die()
+	await _seconds(0.8)
+	_check(cw.anim.current_animation == &"Death" and cw_main.phase == cw_main.Phase.OVER, "felled, it collapses and the fight is won")
+	Game.felled = felled_before
+	Game.save_settings()
+	cw_main.queue_free()
+	await _frames(3)
+	Game.boss_id = &"golem"
 
 
 # ------------------------------------------------------------------ fight modes and the boss rush
@@ -1000,8 +1187,8 @@ func _mode_checks() -> void:
 	var theme: StringName = Music.current
 	await _seconds(3.0)
 	_check(g.phase == 2, "nightmare: it goes into phase two as soon as it wakes")
-	_check(streams == 7 and looping and theme == &"golem" and Music.intense,
-		"music: seven looping stems; the boss's theme starts as it wakes, its phase-two layer with phase two (%s)" % theme)
+	_check(streams == 9 and looping and theme == &"golem" and Music.intense,
+		"music: nine looping stems; the boss's theme starts as it wakes, its phase-two layer with phase two (%s)" % theme)
 	g.health = 1.0
 	g._die()
 	await _frames(2)

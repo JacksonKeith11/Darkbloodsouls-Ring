@@ -15,6 +15,7 @@ const TRACKS := {
 	&"golem": [&"golem", &"golem_p2"],
 	&"hunter": [&"hunter", &"hunter_p2"],
 	&"executioner": [&"executioner", &"executioner_p2"],
+	&"clockwork": [&"clockwork", &"clockwork_p2"],
 }
 const BUS := &"Music"
 const FADE := 1.6

@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/clockwork.gd" id="1_clock"]
+[ext_resource type="PackedScene" path="res://assets/clockwork/clockwork.glb" id="2_model"]
+
+[sub_resource type="CapsuleShape3D" id="BodyShape"]
+radius = 0.6
+height = 2.9
+
+[node name="ClockworkKnight" type="CharacterBody3D" groups=["enemy", "lock_target"]]
+collision_layer = 4
+collision_mask = 3
+script = ExtResource("1_clock")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)
+shape = SubResource("BodyShape")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)

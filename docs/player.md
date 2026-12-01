@@ -37,6 +37,8 @@ numbers are exported variables (grouped in the inspector) and listed in the READ
   camera and distance. `switch_target(±1)` picks the next one left or right on screen.
   Not locked on, attacks and shots soft-lock (`_soft_target`) toward an enemy near where you're
   pushing. Targets need `get_lock_point()` and `is_alive()`.
+- **Deflect:** `deflect()` (called by a boss's shield, on the attacking knight's machine): an unarmoured
+  swing rebounds into a `deflect_time` (0.45 s) stagger, with sparks and a clank.
 - **Hyper armour:** `take_hit()` asks `is_armored_against(stagger)` first. An armoured move takes the damage
   and rally but keeps swinging (no knockback, turn or stagger); it emits `hurt` with `armored`. See
   [weapons.md](weapons.md).

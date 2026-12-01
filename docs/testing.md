@@ -2,11 +2,11 @@
 
 | File | Runs | What it does |
 |---|---|---|
-| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 216 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
+| `tests/combat_test.tscn` | `godot --headless --fixed-fps 60 res://tests/combat_test.tscn` | about 233 checks of combat, the AI, weapons, the UI flow and settings; exits with the failure count |
 | `tests/shots.tscn` | needs a display (see below) | the menus, trails, the whip, hit sparks, rally, the critical hit |
 | `tests/golem_shots.tscn` | needs a display | the golem's moves and phase two |
 | `tests/arena_shots.tscn` | needs a display | the arena from four angles |
-| `tools/net-test.sh` (runs `tests/net_test.tscn` and `tests/net_three.tscn`) | `tools/net-test.sh [--relay] [golem\|hunter\|executioner]` | the online checks: a real host and clients over localhost, direct or through a relay (see [online.md](online.md)) |
+| `tools/net-test.sh` (runs `tests/net_test.tscn` and `tests/net_three.tscn`) | `tools/net-test.sh [--relay] [golem\|hunter\|executioner\|clockwork]` | the online checks: a real host and clients over localhost, direct or through a relay (see [online.md](online.md)) |
 | `tests/hunter_shots.tscn` | needs a display | the boss select, and the Fallen Hunter: title card, swing, parry tell, kneel, frenzy, fight, low health |
 | `tests/moveset_shots.tscn` | needs a display | the knight's finishers, heavy follow-ups and roll, backstep and sprint attacks, one- and two-handed, at their live frames |
 | `tests/executioner_shots.tscn` | needs a display | the Hollow Executioner: the overhead's tell and impact, the feint, sweep, kick, kneel, the chain spin, the mark, death |
@@ -33,6 +33,9 @@
 - **The Executioner's checks** (`_executioner_checks()`, run alone with `-- executioner`) work the same
   way with `_xreset(distance)`, plus `_until_frame(f)` to wait for a frame of its current animation.
   The mark check adds a second knight to that `main.tscn` and removes it after.
+- **The Clockwork Knight's checks** (`_clockwork_checks()`, alone with `-- clockwork`) use `_creset(distance,
+  behind)` (in front of it, or behind at its key) and `_cw_frame(f)`. The shield and key are checked with a
+  fake Hitbox on a chosen hurtbox, so the numbers are exact.
 - **The mode checks** (`_mode_checks()`, alone with `-- modes`) build a fresh `main.tscn` per mode with
   `_mode_main(boss, mode, rush)`, and kill rush bosses with `health = 1; _die()`. They restore `Game.felled`,
   `Game.mode`, `Game.rush` and `Game.boss_id` at the end.
